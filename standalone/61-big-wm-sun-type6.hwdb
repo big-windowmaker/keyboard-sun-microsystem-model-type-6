@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Sun Type 6 USB (0430:0005): a tecla da lua envia o código HID "Power"
+# (7/66), que o kernel entrega como KEY_POWER. O logind a trata como o botão
+# de energia e desliga o computador. Aqui ela vira KEY_COFFEE (a mesma
+# KEY_SCREENLOCK), que o logind ignora e as sessões usam para bloquear a tela.
+#
+# Só este teclado: o botão do gabinete, a tampa e os outros teclados não
+# mudam. Desfazer: um arquivo vazio de mesmo nome em /etc/udev/hwdb.d,
+# "systemd-hwdb update" e reconectar o teclado.
+evdev:input:b0003v0430p0005*
+ KEYBOARD_KEY_70066=coffee

@@ -1,0 +1,4948 @@
+From 03037af26a1a1993d79ff87c591d6d0e78b0e972 Mon Sep 17 00:00:00 2001
+From: ruscher <rruscher@gmail.com>
+Date: Fri, 18 Dec 2026 14:14:57 -0300
+Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
+ =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+O Sun Type 6 USB (0430:0005) inteiro nas duas sessões:
+
+- A lua (HID 0x70066) chegava como KEY_POWER e desligava o computador:
+  uma regra de hwdb, só para este teclado, a troca por KEY_COFFEE, que
+  bloqueia a tela. O big-wm-session.install relê o teclado já conectado.
+- Help, Stop, Again, Props, Undo, Front, Copy, Open, Paste, Find e Cut
+  fazem o que está escrito nelas, por aplicativo (app-keys.conf): AppKey
+  no wlmaker, big-wm-app-key (xdotool) no X11. Num terminal, Copy nunca
+  manda Ctrl+C.
+- big-wm-media: volume e mudo na saída em uso, e o brilho do monitor em
+  foco com Shift (brightnessctl ou ddcutil), com o valor na tela.
+- big-wm-lock: um bloqueio só por vez e aviso quando nenhum bloqueador
+  abre.
+- big-wm-keyboard: estado, pôr, tirar e migrar o perfil da conta; o
+  firstrun migra uma vez as contas que já existem.
+- No X11, a tecla Compose e o € só neste teclado (xorg.conf.d), e
+  ~/.XCompose com o ç em pt_BR.
+
+Testes em tests/sun-type6 (bloqueio, mídia e perfil) e documentação em
+docs/sun-type6. Precisa do wlmaker -28 e do windowmaker -29 do packages.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Makefile                           |   8 +
+ README.md                          |  34 +-
+ data/GNUstep/Defaults/WindowMaker  |  27 ++
+ data/app-keys.conf                 |  95 ++++++
+ data/udev/61-big-wm-sun-type6.hwdb |  12 +
+ data/wlmaker/Config.plist.in       |  48 ++-
+ data/xorg/61-big-wm-sun-type6.conf |  11 +
+ docs/README.md                     |   3 +
+ docs/guia-do-usuario.md            |  19 ++
+ docs/sun-type6/01-diagnostico.md   |  75 +++++
+ docs/sun-type6/02-implementacao.md | 136 ++++++++
+ docs/sun-type6/03-validacao.md     | 199 +++++++++++
+ pkgbuild/PKGBUILD                  |  23 +-
+ pkgbuild/big-wm-session.install    |  28 ++
+ po/POTFILES                        |   2 +
+ po/big-wm.pot                      | 307 ++++++++++-------
+ po/es.po                           | 313 ++++++++++-------
+ po/pt_BR.po                        | 311 ++++++++++-------
+ session/bin/big-wm-app-key         | 163 +++++++++
+ session/bin/big-wm-firstrun        |  20 ++
+ session/bin/big-wm-keyboard        | 518 +++++++++++++++++++++++++++++
+ session/bin/big-wm-lock            |  58 +++-
+ session/bin/big-wm-media           | 272 +++++++++++++++
+ session/bin/big-wm-open            |  12 +-
+ session/bin/startbigwm             |   4 +-
+ session/lib/big-wm-keyboard.sh     |  24 ++
+ tests/integration/idle.sh          |   7 +-
+ tests/run.sh                       |  17 +-
+ tests/sun-type6/lock.sh            |  88 +++++
+ tests/sun-type6/media.sh           | 141 ++++++++
+ tests/sun-type6/profile.sh         | 195 +++++++++++
+ welcome/big-wm-welcome             |   4 +-
+ welcome/bigwmwelcome/ui.py         |  18 +-
+ welcome/po/big-wm-welcome.pot      |   2 +-
+ 34 files changed, 2814 insertions(+), 380 deletions(-)
+ create mode 100644 data/app-keys.conf
+ create mode 100644 data/udev/61-big-wm-sun-type6.hwdb
+ create mode 100644 data/xorg/61-big-wm-sun-type6.conf
+ create mode 100644 docs/sun-type6/01-diagnostico.md
+ create mode 100644 docs/sun-type6/02-implementacao.md
+ create mode 100644 docs/sun-type6/03-validacao.md
+ create mode 100644 pkgbuild/big-wm-session.install
+ create mode 100755 session/bin/big-wm-app-key
+ create mode 100755 session/bin/big-wm-keyboard
+ create mode 100755 session/bin/big-wm-media
+ create mode 100755 tests/sun-type6/lock.sh
+ create mode 100755 tests/sun-type6/media.sh
+ create mode 100755 tests/sun-type6/profile.sh
+
+diff --git a/Makefile b/Makefile
+index efb103d..760f16c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -44,6 +44,7 @@ SESSION_BIN = startbigwm big-wm-firstrun big-wm-session-ctl big-wm-open big-wm-n
+               big-wm-appmenu big-wm-launch big-wm-lock big-wm-wallpaper big-wm-launcher \
+               big-wm-screenshot big-wm-kill big-wm-doctor big-wm-theme big-wm-terminal big-wm-dock-reset big-wm-monitors \
+               big-wm-lock-settings big-wm-clipboard big-wm-zoom \
++              big-wm-keyboard big-wm-media big-wm-app-key \
+               big-wm-hp big-wm-scrcpy big-wm-airplay big-wm-compositor big-wm-screen-reader
+ WAYLAND_BIN = startbigwm-wayland big-wm-tray big-wm-dockapps big-wm-dock-settings big-wm-wprefs-sync big-wm-about big-wm-exit
+ 
+@@ -441,6 +442,13 @@ install-session: $(MIC_TRAY)
+ 	sed -f data/dunstrc-dark.sed data/dunstrc >$(DESTDIR)$(PKGDATADIR)/dunstrc-dark
+ 	chmod 644 $(DESTDIR)$(PKGDATADIR)/dunstrc-dark
+ 	$(INSTALL_DATA) data/picom.conf $(DESTDIR)$(PKGDATADIR)/picom.conf
++	# Teclas especiais do Sun Type 6 USB e de outros teclados: o que cada uma
++	# faz em cada aplicativo (as duas sessões), a lua que bloqueia em vez de
++	# desligar (udev) e a tecla Compose só nele (Xorg).
++	$(INSTALL_DATA) data/app-keys.conf $(DESTDIR)$(PKGDATADIR)/app-keys.conf
++	$(INSTALL_DATA) data/udev/61-big-wm-sun-type6.hwdb $(DESTDIR)$(LIBDIR)/udev/hwdb.d/61-big-wm-sun-type6.hwdb
++	$(INSTALL_DATA) data/xorg/61-big-wm-sun-type6.conf \
++		$(DESTDIR)$(DATADIR)/X11/xorg.conf.d/61-big-wm-sun-type6.conf
+ 	$(INSTALL_DATA) data/fastfetch/ascii-art $(DESTDIR)$(PKGDATADIR)/fastfetch/ascii-art
+ 	$(INSTALL_DATA) data/fastfetch/config.jsonc $(DESTDIR)$(PKGDATADIR)/fastfetch/config.jsonc
+ 	$(INSTALL_DATA) data/identity/big-wm.conf $(DESTDIR)$(DATADIR)/desktop-identity/big-wm.conf
+diff --git a/README.md b/README.md
+index 02f42e9..9f1d1a5 100644
+--- a/README.md
++++ b/README.md
+@@ -566,7 +566,20 @@ tecla do Windows (Mod4); Alt é Mod1.
+ | Ampliar a tela / voltar ao normal | Ctrl+Alt+roda (com o picom) | Ctrl+Alt+roda / Ctrl+Alt+0 |
+ | Aba do Dock com Abas | Super+Alt+1…9, Super+Alt+PgUp/PgDn | Super+Alt+1…9, Super+Alt+PgUp/PgDn |
+ | Leitor de tela (Orca) liga/desliga | Super+Alt+S | Super+Alt+S (lê o que tem foco; os comandos da tecla Orca ainda não) |
+-| Volume, mídia e brilho | teclas multimídia | teclas multimídia (wpctl, playerctl, brightnessctl) |
++| Volume, mudo e brilho, com o valor na tela | teclas multimídia; Shift+volume ajusta o brilho | teclas multimídia; Shift+volume ajusta o brilho |
++| Configurações > Monitores | Shift+mudo | Shift+mudo |
++| Tocar, próxima e anterior | teclas multimídia (playerctl) | teclas multimídia (playerctl) |
++
++**Sun Type 6 USB** e outros teclados com as teclas Help, Stop, Again, Props,
++Undo, Front, Copy, Open, Paste, Find e Cut: cada uma faz a ação do
++aplicativo em foco (Copy é Ctrl+C num editor e Ctrl+Shift+C num terminal, e
++nunca interrompe o programa). Front alterna a janela entre a frente e o
++fundo, Compose compõe acentos e a **lua bloqueia a tela**, como Super+L, sem
++desligar o computador. Para mudar o que uma tecla faz num programa, crie
++`~/.config/big-wm/app-keys.conf`; o padrão, comentado, está em
++`/usr/share/big-wm/app-keys.conf`. `big-wm-keyboard` mostra se a lua está
++protegida e `big-wm-keyboard undo` desfaz tudo na sua conta
++([detalhes](docs/sun-type6/02-implementacao.md)).
+ 
+ **Organização de janelas** (wmake-zones, iguais nas duas sessões):
+ 
+@@ -695,13 +708,14 @@ Pacotes de outros repositórios da organização usados aqui: `windowmaker`,
+ 
+ | Função | Pacotes |
+ |---|---|
+-| Window Maker, temas e organização | `windowmaker>=0.96.0.r130.g558e67f-13` `big-wm-themes` `wmake-zones>=0.6.0` `big-wm-tabbed-dock>=1:0.2.0` `big-wm-display-resolution` `big-wm-locate-pointer` |
++| Window Maker, temas e organização | `windowmaker>=0.96.0.r130.g558e67f-29` `big-wm-themes` `wmake-zones>=0.6.0` `big-wm-tabbed-dock>=1:0.2.0` `big-wm-display-resolution` `big-wm-locate-pointer` |
+ | Sessão e systemd `--user` | `bash` `dbus` `systemd` `xdg-utils` `xdg-user-dirs` `xorg-setxkbmap` `xorg-xrdb` `xorg-xrandr` `gettext` |
+ | Portais, terminal e tema ao vivo | `xdg-desktop-portal-gtk` `xdg-terminal-exec` `xterm` (reserva) `xsettingsd` |
+ | Notificações, polkit e bandeja | `big-wm-notifications` `dunst` (reserva) `libnotify` `polkit-gnome` `snixembed` `libdbusmenu-glib` `json-glib` (o `big-wm-mic-tray`, em C) |
+ | Chaveiro (Secret Service) | `gnome-keyring` |
+ | Bloqueio | `big-wm-lockscreen` `xsecurelock` `xss-lock` `i3lock` (reserva) |
+ | Captura de tela, Ctrl+Alt+Esc e área de transferência | `scrot` `xorg-xkill` `xsel` `wmcliphist>=20260412-16` `sqlite` |
++| Teclas de função por aplicativo no X11 | `xdotool` |
+ | Scripts Python | `python` `python-gobject` `python-cairo` `gtk3` `gdk-pixbuf2>=2.44` `pango` `libx11` |
+ | Modo claro/escuro e aparência NeXTSTEP | `glib2` `gtk-nocsd` `kvantum` `qtstep-kvantum` `onestepback-gtk-theme` `retrothemes-firefox` |
+ | Dockapps padrão | `big-wm-clock-calendar` `wmclock` `wmsystemtray>=20260412-8` `wmix` `wmcpuload` `wmmemload` `wmnet` `wmpulsemixer>=0.2.2-1` `wmusic>=20260412-10` `playerctl` |
+@@ -713,7 +727,8 @@ Opcionais: `rofi`, `spectacle`, `xfce4-taskmanager`, `picom`, `thunar`,
+ `bigsound`, `fastfetch`, `wdm`,
+ `lightdm-slick-greeter`, `xorg-xwininfo`, `big-video-player`, `bigcam`,
+ `qrencode` (código QR da Área de transferência), `gtksourceview4` (cores de
+-sintaxe ao editar um item), `xdotool` (Ctrl+Enter cola o item no X11),
++sintaxe ao editar um item), `brightnessctl` (brilho do notebook), `ddcutil`
++(brilho do monitor externo), `xorg-xinput` (tecla Compose só no Sun Type 6),
+ `python-pyqt5` (HPLIP), `scrcpy`, `uxplay`, `avahi`, os programas do menu
+ **Configurações** (`pavucontrol`, `nm-connection-editor`,
+ `system-config-printer`, `cups`, `biglinux-driver-manager`, `pamac-gtk`,
+@@ -725,15 +740,14 @@ e os 27 dockapps do menu **Configurações > Dockapps** (`wmcalclock`,
+ 
+ | Função | Pacotes |
+ |---|---|
+-| Compositor e sessão | `big-wm-session` `wlmaker>=1:0.8.r96.g5576886-19` `xorg-xwayland` `bash` |
++| Compositor e sessão | `big-wm-session` `wlmaker>=1:0.8.r96.g5576886-28` `xorg-xwayland` `bash` |
+ | Papel de parede, bloqueio e inatividade | `swaybg` `gtklock` (5 ou mais novo: o módulo do teclado é da versão 5) `swaylock` (reserva) `swayidle` |
+ | Portal, captura de tela e área de transferência | `xdg-desktop-portal-wlr` `grim` `slurp` `wl-clipboard` |
+ | Bandeja e Sobre (Python); Spectacle (`big-wm-kwin-screenshot`, em C, GIO) | `python` `python-gobject` `python-cairo` `gtk3` `gtk-layer-shell` `libdbusmenu-gtk3` `glib2` `gdk-pixbuf2` `pango` |
+ | Sincronização com o WPrefs | `libxkbcommon` |
+ 
+-Opcionais: `wireplumber` (teclas de volume), `playerctl` (teclas de mídia),
+-`brightnessctl` (brilho), `xdotool` e `xorg-xprop` (Ctrl+Alt+Esc em janelas
+-do XWayland).
++Opcionais: `playerctl` (teclas de mídia) e `xorg-xprop` (Ctrl+Alt+Esc em
++janelas do XWayland).
+ 
+ ### Demais pacotes
+ 
+@@ -763,11 +777,13 @@ Todos ficam em `/usr/bin` e servem às duas sessões, salvo quando indicado.
+ | `big-wm-firstrun --reset x11\|wayland` | Guarda a configuração atual em `*.bak-<data>` e aplica os padrões de novo |
+ | `big-wm-wallpaper ARQUIVO` | Troca o papel de parede (`wmsetbg` no X11, `swaybg` no Wayland) e guarda a escolha |
+ | `big-wm-screenshot full\|window\|area` | Captura de tela em *Imagens/Capturas de tela*, com notificação |
+-| `big-wm-lock` | Bloqueia a tela (xsecurelock no X11, gtklock no Wayland; i3lock e swaylock de reserva) |
++| `big-wm-lock` | Bloqueia a tela (xsecurelock no X11, gtklock no Wayland; i3lock e swaylock de reserva) e avisa se não conseguir |
+ | `big-wm-lock-settings` | Configurações > Tela de bloqueio, com prévia |
+ | `big-wm-clipboard` | Histórico da área de transferência (Super+V); `--clear`, `--dump`, `--private on\|off\|toggle\|status`, `--watch` (Wayland) |
+ | `big-wm-launcher apps\|run` | Buscar aplicativos e Executar |
+-| `big-wm-open browser\|files\|terminal\|apps\|run\|music\|clipboard\|taskmanager` | Abre o aplicativo padrão do usuário para cada função |
++| `big-wm-open browser\|files\|terminal\|apps\|run\|music\|clipboard\|taskmanager\|preferences` | Abre o aplicativo padrão do usuário para cada função |
++| `big-wm-media volume up\|down`, `mute`, `brightness up\|down` | Teclas de volume e brilho: passos de 5%, com o valor na tela. Brilho do monitor em foco, pelo `brightnessctl` (notebook) ou `ddcutil` (DDC/CI) |
++| `big-wm-keyboard [status\|apply\|undo\|reload]` | Teclas especiais (Sun Type 6 USB e multimídia) na conta: estado, pôr, tirar e reler |
+ | `big-wm-kill` | Força o fechamento de um aplicativo travado (Ctrl+Alt+Esc) |
+ | `big-wm-appmenu` | Gera o menu Aplicativos por categoria (`--dockapps`, `--icons`, `--icon-themes`, `--wallpapers`) e o Recentes (`--recent`, `--recent-clear`, `--recent-remember on\|off`) |
+ | `big-wm-launch ID [ARQUIVO...]` | Abre um aplicativo pelo `.desktop` e o guarda em Recentes |
+diff --git a/data/GNUstep/Defaults/WindowMaker b/data/GNUstep/Defaults/WindowMaker
+index cad1282..512327f 100644
+--- a/data/GNUstep/Defaults/WindowMaker
++++ b/data/GNUstep/Defaults/WindowMaker
+@@ -82,6 +82,33 @@
+   ClipTitleFont = "Noto Sans,sans serif:bold:pixelsize=10";
+   LargeDisplayFont = "Noto Sans,sans serif:pixelsize=24";
+ 
++  CommandKeys = {
++    XF86AudioRaiseVolume = ("big-wm-media volume up", Repeat);
++    XF86AudioLowerVolume = ("big-wm-media volume down", Repeat);
++    XF86AudioMute = "big-wm-media mute";
++    "Shift+XF86AudioRaiseVolume" = ("big-wm-media brightness up", Repeat);
++    "Shift+XF86AudioLowerVolume" = ("big-wm-media brightness down", Repeat);
++    "Shift+XF86AudioMute" = "big-wm-display-resolution";
++    XF86MonBrightnessUp = ("big-wm-media brightness up", Repeat);
++    XF86MonBrightnessDown = ("big-wm-media brightness down", Repeat);
++    XF86AudioPlay = "playerctl play-pause";
++    XF86AudioNext = "playerctl next";
++    XF86AudioPrev = "playerctl previous";
++    XF86ScreenSaver = "big-wm-lock";
++    "Shift+XF86ScreenSaver" = "big-wm-lock";
++    Help = ("big-wm-app-key Help", Release);
++    Cancel = ("big-wm-app-key Stop", Release);
++    Redo = ("big-wm-app-key Again", Release);
++    SunProps = ("big-wm-app-key Props", Release);
++    Undo = ("big-wm-app-key Undo", Release);
++    SunFront = ":RaiseLower";
++    XF86Copy = ("big-wm-app-key Copy", Release);
++    XF86Open = ("big-wm-app-key Open", Release);
++    XF86Paste = ("big-wm-app-key Paste", Release);
++    Find = ("big-wm-app-key Find", Release);
++    XF86Cut = ("big-wm-app-key Cut", Release);
++  };
++
+   SmoothWorkspaceBack = YES;
+   WorkspaceBack = (fpixmap, "/usr/share/backgrounds/big-wm/default.jpg", "#505075");
+ }
+diff --git a/data/app-keys.conf b/data/app-keys.conf
+new file mode 100644
+index 0000000..1400383
+--- /dev/null
++++ b/data/app-keys.conf
+@@ -0,0 +1,95 @@
++# O que cada tecla de função (Copiar, Colar, Desfazer, Ajuda, ...) faz em cada
++# aplicativo. Vale para as teclas do lado esquerdo do Sun Type 6 e para as
++# equivalentes de outros teclados, nas duas sessões (wlmaker no Wayland e
++# big-wm-app-key no X11).
++#
++# Para mudar, crie ~/.config/big-wm/app-keys.conf só com o que muda: ele é
++# lido antes deste. Uma seção de mesmo nome soma à daqui: as teclas dela vêm
++# antes, e um "match" nela acrescenta padrões aos daqui. Depois:
++# big-wm-keyboard reload.
++#
++#   match   ID do aplicativo (Wayland) ou classe da janela (X11), separados
++#           por vírgula; * vale qualquer texto, sem diferença de maiúsculas.
++#   teclas  Help Stop Again Props Undo Copy Open Paste Find Cut
++#           all = qualquer tecla que a seção não cite
++#   valor   um atalho (Ctrl+Shift+C) | none (não faz nada) |
++#           native (entrega a tecla ao aplicativo) | exec: comando
++#
++# Vale a primeira seção que combina e tem a tecla; senão, [default]. Sem
++# janela em foco, [desktop]. Comentário: linha que começa com # ou ;, ou o
++# que vem depois de " ;" no fim de uma linha.
++
++[desktop]
++Help = exec: big-wm-welcome --shortcuts
++Open = exec: big-wm-open files
++Props = exec: big-wm-open preferences
++
++# Máquinas virtuais, acesso remoto, jogos e editores que têm ação própria para
++# estas teclas: elas passam direto.
++[passthrough]
++match = virt-manager, virt-viewer, remote-viewer, qemu*, virtualbox*, vmware*, gnome-boxes, org.gnome.Boxes, *remmina*, *freerdp*, vncviewer, *tigervnc*, *moonlight*, anydesk, rustdesk, scrcpy, *waydroid*, steam_app_*, gamescope*, *.exe, retroarch, emacs, gvim
++all = native
++
++# O XTerm não tem atalho para copiar (selecionar já copia) e entende
++# Ctrl+Shift+C como Ctrl+C, que interromperia o programa.
++[xterm]
++match = xterm, uxterm
++Copy = none
++Paste = Shift+Insert
++Find = none
++
++[urxvt]
++match = urxvt*, rxvt*
++Copy = Ctrl+Alt+C
++Paste = Ctrl+Alt+V
++Find = none
++
++[foot]
++match = foot, footclient
++Find = Ctrl+Shift+R
++
++[kitty]
++match = kitty
++Find = Ctrl+Shift+H
++
++# Num terminal, Ctrl+C interrompe o programa, Ctrl+Z o suspende e Ctrl+X pode
++# apagar ou executar algo: Desfazer, Refazer, Recortar e Abrir não fazem nada.
++[terminal]
++match = *terminal*, *term, st, st-256color, foot, footclient, kitty, alacritty, *konsole, *ghostty, *ptyxis*, org.gnome.Console, kgx, *tilix*, terminator, guake, tilda, sakura, yakuake
++Copy = Ctrl+Shift+C
++Paste = Ctrl+Shift+V
++Find = Ctrl+Shift+F
++Undo = none
++Again = none
++Cut = none
++Open = none
++
++[filemanager]
++match = thunar, *nautilus*, nemo, caja, pcmanfm*, *dolphin*, spacefm
++Open = Return
++Props = Alt+Return
++
++# O terminal embutido do VS Code recebe as teclas como o editor: estes atalhos
++# copiam e colam nos dois, sem interromper o programa.
++[vscode]
++match = code, code-*, *codium*, cursor, windsurf*, *visualstudio*
++Copy = Ctrl+Insert
++Paste = Shift+Insert
++Cut = Shift+Delete
++
++# Refazer é Ctrl+Y.
++[redo-y]
++match = libreoffice*, soffice*, gimp*, *inkscape*, geany, *onlyoffice*, wps*
++Again = Ctrl+Y
++
++[default]
++Help = F1
++Stop = Escape
++Again = Ctrl+Shift+Z
++Props = exec: big-wm-open preferences
++Undo = Ctrl+Z
++Copy = Ctrl+C
++Open = Ctrl+O
++Paste = Ctrl+V
++Find = Ctrl+F
++Cut = Ctrl+X
+diff --git a/data/udev/61-big-wm-sun-type6.hwdb b/data/udev/61-big-wm-sun-type6.hwdb
+new file mode 100644
+index 0000000..af50715
+--- /dev/null
++++ b/data/udev/61-big-wm-sun-type6.hwdb
+@@ -0,0 +1,12 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# Sun Type 6 USB (0430:0005): a tecla da lua envia o código HID "Power"
++# (7/66), que o kernel entrega como KEY_POWER. O logind a trata como o botão
++# de energia e desliga o computador. Aqui ela vira KEY_COFFEE (a mesma
++# KEY_SCREENLOCK), que o logind ignora e as sessões usam para bloquear a tela.
++#
++# Só este teclado: o botão do gabinete, a tampa e os outros teclados não
++# mudam. Desfazer: um arquivo vazio de mesmo nome em /etc/udev/hwdb.d,
++# "systemd-hwdb update" e reconectar o teclado.
++evdev:input:b0003v0430p0005*
++ KEYBOARD_KEY_70066=coffee
+diff --git a/data/wlmaker/Config.plist.in b/data/wlmaker/Config.plist.in
+index bb43ec9..d2c4fd9 100644
+--- a/data/wlmaker/Config.plist.in
++++ b/data/wlmaker/Config.plist.in
+@@ -11,6 +11,18 @@
+             Variant = "@XKB_VARIANT@";
+             Options = "@XKB_OPTIONS@";
+         };
++        // Só num teclado (USB fabricante:produto, ou o nome): opções a mais,
++        // ou Model, Layout e Variant próprios. O Sun Type 6 USB: a tecla
++        // Compose compõe e AltGr+4 faz o euro.
++        Devices = (
++            {
++                Match = "0430:0005";
++                AddOptions = "compose:menu,eurosign:4";
++            },
++        );
++        // Acento agudo e c fazem ç: Chromium (só nos programas baseados nele,
++        // que ignoram o ~/.XCompose), Always ou Never.
++        AcuteCedilla = "@ACUTE_CEDILLA@";
+         Repeat = {
+             Delay = 300;
+             Rate = 25;
+@@ -172,14 +184,40 @@
+         "Ctrl+Alt+WheelDown" = ZoomOut;
+         "Ctrl+Alt+0" = ZoomReset;
+ 
+-        "XF86MonBrightnessDown" = (ShellExecute, "brightnessctl set 5%-");
+-        "XF86MonBrightnessUp" = (ShellExecute, "brightnessctl set +5%");
+-        "XF86AudioRaiseVolume" = (ShellExecute, "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+");
+-        "XF86AudioLowerVolume" = (ShellExecute, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-");
+-        "XF86AudioMute" = (ShellExecute, "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle");
++        // Volume e brilho, com o valor na tela (big-wm-media); a tecla
++        // segurada repete. Com Shift, as de volume ajustam o brilho e a de
++        // mudo abre Configurações > Monitores (os símbolos do Sun Type 6).
++        "XF86AudioRaiseVolume" = (ShellExecute, "big-wm-media volume up", Repeat);
++        "XF86AudioLowerVolume" = (ShellExecute, "big-wm-media volume down", Repeat);
++        "XF86AudioMute" = (ShellExecute, "big-wm-media mute");
++        "Shift+XF86AudioRaiseVolume" = (ShellExecute, "big-wm-media brightness up", Repeat);
++        "Shift+XF86AudioLowerVolume" = (ShellExecute, "big-wm-media brightness down", Repeat);
++        "Shift+XF86AudioMute" = (ShellExecute, "big-wm-display-resolution");
++        "XF86MonBrightnessUp" = (ShellExecute, "big-wm-media brightness up", Repeat);
++        "XF86MonBrightnessDown" = (ShellExecute, "big-wm-media brightness down", Repeat);
+         "XF86AudioPlay" = (ShellExecute, "playerctl play-pause");
+         "XF86AudioNext" = (ShellExecute, "playerctl next");
+         "XF86AudioPrev" = (ShellExecute, "playerctl previous");
++
++        // Bloquear a tela: a lua do Sun Type 6.
++        "XF86ScreenSaver" = LockScreen;
++        "Shift+XF86ScreenSaver" = LockScreen;
++
++        // Teclas de função do Sun Type 6 (e as iguais de outros teclados):
++        // o que cada uma faz em cada aplicativo está em
++        // /usr/share/big-wm/app-keys.conf, e o que você mudar, em
++        // ~/.config/big-wm/app-keys.conf.
++        "Help" = (AppKey, Help);
++        "Cancel" = (AppKey, Stop);
++        "Redo" = (AppKey, Again);
++        "SunProps" = (AppKey, Props);
++        "Undo" = (AppKey, Undo);
++        "SunFront" = WindowRaiseLower;
++        "XF86Copy" = (AppKey, Copy);
++        "XF86Open" = (AppKey, Open);
++        "XF86Paste" = (AppKey, Paste);
++        "Find" = (AppKey, Find);
++        "XF86Cut" = (AppKey, Cut);
+     };
+ 
+     // Ampliação da tela (ações ZoomIn, ZoomOut e ZoomReset; os atalhos estão
+diff --git a/data/xorg/61-big-wm-sun-type6.conf b/data/xorg/61-big-wm-sun-type6.conf
+new file mode 100644
+index 0000000..e90a973
+--- /dev/null
++++ b/data/xorg/61-big-wm-sun-type6.conf
+@@ -0,0 +1,11 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# Sun Type 6 USB na sessão X11: a tecla Compose compõe (Multi_key) e AltGr+4
++# faz o euro, só neste teclado. O layout continua o do sistema (localectl).
++# Na sessão Wayland, o mesmo está em Keyboard.Devices do Config.plist.
++Section "InputClass"
++	Identifier "Big WindowMaker: Sun Type 6 USB"
++	MatchIsKeyboard "on"
++	MatchUSBID "0430:0005"
++	Option "XkbOptions" "compose:menu,eurosign:4"
++EndSection
+diff --git a/docs/README.md b/docs/README.md
+index 1b1a889..5237bb4 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -20,6 +20,9 @@
+   [Dock com Abas](tabbed-dock-preferencias.md) ·
+   [monitores](display-resolution.md) ·
+   [microfone na bandeja](systray-microfone.md)
++- Teclado Sun Type 6 USB: [diagnóstico](sun-type6/01-diagnostico.md) ·
++  [implementação](sun-type6/02-implementacao.md) ·
++  [validação](sun-type6/03-validacao.md)
+ 
+ ## Técnico (como funciona)
+ 
+diff --git a/docs/guia-do-usuario.md b/docs/guia-do-usuario.md
+index bec3de1..44ed3dd 100644
+--- a/docs/guia-do-usuario.md
++++ b/docs/guia-do-usuario.md
+@@ -40,6 +40,25 @@ A lista completa, com as diferenças entre X11 e Wayland, está em
+ [Atalhos de teclado](../README.md#-atalhos-de-teclado). No X11, os atalhos se
+ mudam no WPrefs (menu **Configurações**).
+ 
++### Teclado Sun Type 6 USB
++
++As teclas da esquerda fazem o que está escrito nelas, no programa em foco:
++**Copy**, **Cut**, **Paste**, **Undo**, **Again** (refazer), **Find**,
++**Open**, **Help** e **Stop** (Esc). **Front** põe a janela na frente ou no
++fundo e **Props** abre as propriedades. Com a área de trabalho em foco,
++**Help** mostra os atalhos e **Open** abre a pasta pessoal.
++
++- A **lua** bloqueia a tela, como Super+L.
++- **Volume** e **mudo** valem para a saída de som em uso. Com **Shift**, as
++  de volume mudam o brilho e a de mudo abre **Configurações > Monitores**.
++- **Compose** e depois duas teclas forma um caractere: Compose, vírgula, c
++  dá ç; AltGr+4 dá €.
++- Num terminal, **Undo**, **Again**, **Cut** e **Open** não fazem nada, para
++  não suspender nem apagar o que está rodando.
++
++Para desfazer tudo na sua conta: `big-wm-keyboard undo`. Para pôr de volta:
++`big-wm-keyboard apply`.
++
+ ## Dock, Clip e dockapps
+ 
+ - O **Dock** fica à direita e guarda os programas que você usa sempre. O
+diff --git a/docs/sun-type6/01-diagnostico.md b/docs/sun-type6/01-diagnostico.md
+new file mode 100644
+index 0000000..5e2e9a8
+--- /dev/null
++++ b/docs/sun-type6/01-diagnostico.md
+@@ -0,0 +1,75 @@
++# Sun Type 6 USB: diagnóstico
++
++Dezembro de 2026. Estação com kernel 6.18, sessão Wayland (wlmaker
++`1:0.8.r96.g5576886-27`, big-wm 1.3.2), `LANG=pt_BR.UTF-8`, layout `us(intl)`.
++
++## Resumo
++
++| Problema | Causa | Correção |
++|---|---|---|
++| A lua pode desligar o computador | O kernel traduz o código HID `0x70066` (Power) do teclado para `KEY_POWER`, e o logind trata como o botão de energia | hwdb só para o `0430:0005`: `KEY_COFFEE`, que bloqueia a tela |
++| ´ e c dão **ć** | O Chromium (VSCodium, navegadores, Electron) compõe os acentos com uma tabela própria, sem a exceção brasileira | O wlmaker entrega o `ç` pronto só a esses programas |
++| Compose, ' e c dão **ć** | A tabela Compose do pt_BR só troca `dead_acute` + c | `~/.XCompose` com as seis sequências, se a conta ainda não tem um |
++| Copy, Paste, Undo, Front... não fazem nada | Chegam às sessões com o keysym certo, mas quase nenhum programa os atende | Ação por aplicativo nas duas sessões |
++| Volume e brilho no X11 não fazem nada | Nenhum programa da sessão X11 atendia as teclas multimídia, ao contrário do que o README dizia | `CommandKeys` no Window Maker |
++
++## Teclado
++
++USB `0430:0005`, uma interface HID (`03/01/01`), um só dispositivo de evento.
++O `udev` lhe dá a etiqueta `power-switch`: o logind ouve as teclas de energia
++dele. O mouse Sun (`0430:0100`) é outro dispositivo e não foi tocado.
++
++Os códigos abaixo foram lidos do mapa do kernel (`EVIOCGKEYCODE_V2`), sem
++apertar nenhuma tecla:
++
++| Tecla | Código HID | Tecla do kernel | Keysym |
++|---|---|---|---|
++| Stop | 70078 | `KEY_STOP` | `Cancel` |
++| Again | 70079 | `KEY_AGAIN` | `Redo` |
++| Props | 70076 | `KEY_PROPS` | `SunProps` |
++| Undo | 7007a | `KEY_UNDO` | `Undo` |
++| Front | 70077 | `KEY_FRONT` | `SunFront` |
++| Copy | 7007c | `KEY_COPY` | `XF86Copy` |
++| Open | 70074 | `KEY_OPEN` | `XF86Open` |
++| Paste | 7007d | `KEY_PASTE` | `XF86Paste` |
++| Find | 7007e | `KEY_FIND` | `Find` |
++| Cut | 7007b | `KEY_CUT` | `XF86Cut` |
++| Help | 70075 | `KEY_HELP` | `Help` |
++| Mudo, Volume −, Volume + | 7007f, 70081, 70080 | `KEY_MUTE`, `KEY_VOLUMEDOWN`, `KEY_VOLUMEUP` | `XF86Audio…` |
++| Compose | 70065 | `KEY_COMPOSE` | `Menu`; `Multi_key` com `compose:menu` |
++| Lua | 70066, o único de energia no teclado | `KEY_POWER` | `XF86PowerOff` |
++
++Depois, cada tecla foi apertada uma vez com o teclado tomado por um programa
++de captura (nada chegou à sessão) e a lua já protegida: os códigos batem,
++a lua envia o `70066` e os losangos, `700e3` e `700e7`.
++
++`solaris:sun_compat` foi descartado: transforma Stop e Again em F11 e F12.
++
++## A lua
++
++Com o padrão do logind (`HandlePowerKey=poweroff`), o `KEY_POWER` de
++qualquer dispositivo `power-switch` desliga o computador. Um atalho no
++compositor não evita isso: o logind lê o dispositivo por conta própria.
++
++O wlmaker anterior também não aceitava o atalho certo. `XF86ScreenSaver` na
++configuração era procurado sem diferenciar maiúsculas e encontrava outro
++keysym (`XF86Screensaver`, `0x10081245`) em vez do que a tecla produz
++(`0x1008ff2d`).
++
++## A cedilha
++
++Digitação no wlmaker aninhado, layout `us(intl)`, pt_BR:
++
++| Programa | ´ c | AltGr+, | Compose , c |
++|---|---|---|---|
++| GTK 3, GTK 4, Qt 6, Firefox | ç | ç | ç |
++| VSCodium (Electron) no Wayland e no XWayland | **ć** | ç | ç |
++| VSCodium no Window Maker (X11) | ç | ç | ç |
++
++Nos programas do Chromium, o compositor não tem o `text-input-v3` e o
++programa cai na tabela embutida dele, que não olha nem o idioma nem o
++`~/.XCompose`. No X11, o GTK compõe antes dele e o resultado sai certo.
++
++Tabelas lidas pela libxkbcommon 1.13.2 nas 14 sequências do ensaio: pt_BR
++acerta 10, en_US acerta 8 e as duas acertam 14 com as seis regras do
++`~/.XCompose`.
+diff --git a/docs/sun-type6/02-implementacao.md b/docs/sun-type6/02-implementacao.md
+new file mode 100644
+index 0000000..0a76749
+--- /dev/null
++++ b/docs/sun-type6/02-implementacao.md
+@@ -0,0 +1,136 @@
++# Sun Type 6 USB: implementação
++
++Nada residente foi acrescentado. Cada tecla é atendida por quem já a recebe:
++o kernel (lua), o compositor ou o Window Maker (atalhos).
++
++```mermaid
++flowchart LR
++  K[teclado 0430:0005] --> U["hwdb: lua = KEY_COFFEE"]
++  U --> W["wlmaker: KeyBindings"]
++  U --> X["Window Maker: CommandKeys"]
++  W -->|AppKey| R[app-keys.conf]
++  X -->|big-wm-app-key| R
++  W & X --> M["big-wm-media<br/>volume, brilho, aviso"]
++  W & X --> L[big-wm-lock]
++```
++
++## Peças
++
++| Arquivo | Pacote | Papel |
++|---|---|---|
++| `data/udev/61-big-wm-sun-type6.hwdb` | big-wm-session | `70066` vira `coffee`, só no `b0003v0430p0005` |
++| `pkgbuild/big-wm-session.install` | big-wm-session | Relê só os eventos do `0430:0005` já conectado, para valer sem reiniciar |
++| `data/xorg/61-big-wm-sun-type6.conf` | big-wm-session | X11: `compose:menu,eurosign:4` só neste teclado |
++| `data/app-keys.conf` | big-wm-session | O que cada tecla faz em cada aplicativo, nas duas sessões |
++| `session/bin/big-wm-app-key` | big-wm-session | X11: digita o atalho da regra (xdotool) |
++| `session/bin/big-wm-media` | big-wm-session | Volume, mudo e brilho com o valor confirmado |
++| `session/bin/big-wm-keyboard` | big-wm-session | Perfil do usuário: estado, pôr, tirar, migrar |
++| `session/bin/big-wm-lock` | big-wm-session | Um bloqueio só por vez e aviso quando falha |
++| `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout |
++| `wlmaker` 0234, 0235 | packages | Ações e opções novas do compositor |
++| `windowmaker` 0039 | packages | `CommandKeys` |
++
++## wlmaker
++
++- **`AppKey`** (`"XF86Copy" = (AppKey, Copy);`) procura a regra do aplicativo
++  em foco e envia as teclas pelo próprio assento. Funciona igual para clientes
++  Wayland e XWayland, sem xdotool e sem processo novo. `native` entrega a
++  tecla ao aplicativo e `none` não faz nada. Os modificadores saem pelas
++  teclas que o mapa tem para eles (com `ctrl:swapcaps`, o Ctrl é o Caps), e
++  uma letra que o layout em uso não tem (russo, grego) vem de outro layout.
++- **`WindowRaiseLower`**, e `WindowRaise` e `WindowLower`, que não faziam nada.
++- **`Repeat`** como terceiro item de um atalho: no máximo dez execuções por
++  segundo, e para ao soltar. Só o teclado que segura a tecla repete.
++- **`Keyboard.Devices`**: opções, modelo, layout ou variante de um teclado só,
++  pelo `fabricante:produto` ou pelo nome. `AddOptions` soma às do sistema.
++- **`Keyboard.AcuteCedilla`**: `Chromium`, `Always` ou `Never` (o padrão do
++  wlmaker). Segura o acento agudo até a tecla seguinte; se for c, entrega
++  `ccedilla`; se não, entrega o acento e a tecla como vieram. Reconhece o
++  Chromium também em Flatpak e Snap. Se o foco muda, o acento guardado é
++  descartado, como o aplicativo faria.
++- **Tela bloqueada**: só volume, mudo, brilho, troca de console e o próprio
++  bloqueio continuam valendo.
++
++## Window Maker
++
++`CommandKeys` em `~/GNUstep/Defaults/WindowMaker`: tecla = comando, com
++`Repeat` (volume e brilho) ou `Release` (executa ao soltar, para a tecla
++digitada não se misturar com a que está apertada). Uma janela com "Não ligar
++teclas" nos atributos continua recebendo todas.
++
++## Regras por aplicativo
++
++`/usr/share/big-wm/app-keys.conf` é comentado. O usuário cria
++`~/.config/big-wm/app-keys.conf` só com o que muda:
++
++```ini
++[terminal]
++Copy = Ctrl+Insert
++
++[meu-editor]
++match = gedit, org.gnome.TextEditor
++Find = Ctrl+Shift+F
++```
++
++Uma seção com o nome de uma do sistema soma à dela: as teclas do usuário vêm
++antes, e um `match` nela acrescenta padrões. `;` depois de um espaço começa um
++comentário. As duas sessões leem o arquivo do mesmo jeito.
++
++No Wayland, `big-wm-keyboard reload` relê. No X11 vale na tecla seguinte.
++
++## Volume e brilho
++
++Volume por `wpctl` (ou `pactl`), sempre na saída padrão do momento. O brilho
++é o do monitor da janela em foco: `brightnessctl` num painel interno e
++`ddcutil` (DDC/CI) num externo.
++
++Num monitor VGA real, o `ddcutil` levava 8 s por chamada e perdia uma
++gravação de vez em quando. Por isso o script pula as verificações iniciais,
++grava até ler o valor de volta e junta numa ordem só os passos que chegam
++enquanto ele trabalha. Cada passo ficou em cerca de 0,3 s.
++
++O aviso é uma notificação transitória que se atualiza no lugar. Sem suporte,
++avisa uma vez por sessão.
++
++## Bloqueio
++
++`big-wm-lock` usa uma trava de arquivo (`flock`) enquanto o bloqueador abre:
++toques repetidos dão um bloqueio só. Sem `XDG_RUNTIME_DIR` não há trava, mas
++o bloqueador abre do mesmo jeito. Se nenhum bloqueador abre, sai com erro e
++mostra "A tela não foi bloqueada". O i3lock encerrado com a sessão não conta
++como falha.
++
++## Perfil existente
++
++O `big-wm-firstrun` chama `big-wm-keyboard migrate` a cada login. Ele age uma
++vez por conta:
++
++1. Só entram teclas que o usuário não usa. As de volume e brilho só mudam se
++   ainda são as do padrão anterior.
++2. O arquivo é gravado num temporário e trocado de uma vez, depois de uma
++   cópia `*.bak-<data>`. Comentários, formatação e permissões ficam.
++3. Um wlmaker sem `AppKey` recusaria a configuração inteira: com ele, as
++   teclas não entram, e saem se o pacote for rebaixado.
++4. O `~/.XCompose` só é criado em português e se não existir.
++
++A sincronização do WPrefs não mexe nestas teclas.
++
++## Desfazer
++
++| O quê | Como |
++|---|---|
++| Na conta | `big-wm-keyboard undo` (tira só o que foi posto) |
++| A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb update` e reconectar o teclado. **A tecla volta a desligar o computador.** |
++| Compose no X11 | `/etc/X11/xorg.conf.d` com uma `InputClass` para `0430:0005` e `XkbOptions ""` |
++
++## Limites conhecidos
++
++- **VSCodium:** com o foco no terminal embutido, a tecla Undo suspende o
++  programa (`Ctrl+Z`). De fora, o terminal e o editor são a mesma janela.
++- **Compose, ´, c** (com o acento morto depois do Compose) dá "c" nos
++  programas do Chromium. Compose, vírgula, c e ´, c dão ç.
++- **X11 sem layout no `localectl`:** a tecla Compose só neste teclado precisa
++  do `xorg-xinput`.
++- **X11 nas máquinas virtuais e jogos:** a tecla é entregue à janela por um
++  evento sintético, que alguns programas ignoram. No Wayland ela passa de
++  verdade.
+diff --git a/docs/sun-type6/03-validacao.md b/docs/sun-type6/03-validacao.md
+new file mode 100644
+index 0000000..6e4cbce
+--- /dev/null
++++ b/docs/sun-type6/03-validacao.md
+@@ -0,0 +1,199 @@
++# Sun Type 6 USB: validação
++
++Dezembro de 2026. O que foi testado, como, e o que ainda depende das mãos no
++teclado.
++
++As sessões receberam eventos com os mesmos códigos que o kernel declara para
++cada tecla. O resultado mostra que os programas respondem certo a esses
++códigos. Todas as teclas do ensaio já foram apertadas no teclado real,
++isoladas da sessão e com a lua protegida: os códigos batem com os
++declarados, e a lua envia o `70066`. Segurada 1,8 s, ela gerou 42 repetições
++do kernel, que o bloqueio já ignora (um bloqueador só nos ensaios). O que as
++teclas fazem numa sessão com os pacotes instalados, e as luzes, falta
++conferir no [roteiro](#roteiro-com-o-teclado).
++
++## Tipos de evidência
++
++| Sigla | O que é |
++|---|---|
++| **M** | Lido do teclado conectado: mapa do kernel, `udev`, descritores USB. Sem apertar tecla |
++| **S** | Evento simulado: teclado virtual num wlmaker aninhado, ou XTest num Xvfb com Window Maker. Programas, atalhos e perfil são os reais; volume, notificação e monitor são de mentira |
++| **R** | Equipamento real: o monitor VGA da estação por DDC/CI |
++| **F** | Tecla física, lida com o teclado tomado por um programa de captura (`EVIOCGRAB`): nada chegou à sessão. Só os códigos das teclas do ensaio foram registrados |
++
++As sessões simuladas usaram os pacotes já corrigidos e uma cópia do perfil
++em uso na estação, migrada pelo `big-wm-keyboard migrate`.
++
++## Resultado por tecla
++
++Sessões: **W** = cliente Wayland, **XW** = XWayland, **X** = Window Maker
++(X11). "Evento observado" é o código lido do teclado (M) e depois simulado
++(S). A coluna Físico vale para todas as sessões.
++
++| Tecla | Evento observado | Resultado esperado | Resultado obtido | Sessão | Evidência | Simulado | Físico |
++|---|---|---|---|---|---|---|---|
++| Help | 70075, `KEY_HELP` | F1; na área de trabalho, os atalhos | Abre os atalhos do Big WindowMaker | W, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Stop | 70078, `KEY_STOP` | Esc | Esc no terminal | W, XW, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Again | 70079, `KEY_AGAIN` | Refazer | Refaz no GTK 4, Qt 6, Firefox, VSCodium e Thunar; nada no terminal | W, XW, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Props | 70076, `KEY_PROPS` | Propriedades do item; na área de trabalho, as preferências | Diálogo do arquivo no Thunar; Preferências na área de trabalho | W, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Undo | 7007a, `KEY_UNDO` | Desfazer, sem suspender o terminal | Desfaz nos mesmos programas; o processo do terminal continua | W, XW, X | M, S, F | aprovado, menos o terminal embutido do VSCodium | código confirmado; ação pendente |
++| Front | 70077, `KEY_FRONT` | Alterna frente e fundo | Alterna a cada toque | W, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Copy | 7007c, `KEY_COPY` | Copiar; nunca interromper | Copia; nenhum SIGINT no foot e no xterm, também com Num Lock e Caps Lock | W, XW, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Open | 70074, `KEY_OPEN` | Abrir; na área de trabalho, a pasta pessoal | Abre o arquivo selecionado no Thunar e a pasta pessoal | W, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Paste | 7007d, `KEY_PASTE` | Colar | Cola texto e arquivos | W, XW, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Find | 7007e, `KEY_FIND` | Localizar | Abre a busca no Thunar e no Firefox | W, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Cut | 7007b, `KEY_CUT` | Recortar | Recorta texto e arquivos; nada no terminal | W, XW, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Compose | 70065, `KEY_COMPOSE` | `Multi_key` só neste teclado | Compose, vírgula, c = ç; as outras sequências do `~/.XCompose` também | W, XW, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Mudo | 7007f, `KEY_MUTE` | Alterna uma vez por toque | Uma vez, mesmo segurado; com aviso | W, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Volume + e − | 70080, 70081 | 5% por passo, até 100% | 5% por passo; repete ao segurar e para ao soltar | W, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Shift + volume | os mesmos | Brilho 5%, volume igual | Só o brilho muda. Monitor real: 148 → 156 → 148, cerca de 0,3 s por passo | W, X | M, S, R, F | aprovado | código confirmado; ação pendente |
++| Shift + Mudo | o mesmo | Abre Monitores, sem mudar o som | Abre Monitores; som igual | W, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Lua | 70066, `KEY_POWER`; com a regra, `KEY_COFFEE` | Bloqueia uma vez, sem energia e sem tecla para o programa | Curta, dupla, longa e com Shift: um bloqueador. O programa recebe 0 bytes | W, X | M, S, F | aprovado | código confirmado; ação pendente |
++| Losangos (Super) | 700e3, 700e7, `KEY_LEFTMETA`, `KEY_RIGHTMETA` | Os dois iguais; Super+L bloqueia | Super+E pelos dois lados; Super+L bloqueia | W, X | S, F | aprovado | código confirmado; ação pendente |
++| Print | `KEY_SYSRQ` | Captura da tela; com Shift, da área | As duas | W, X | S | aprovado | pendente |
++| Teclado numérico, Num, Caps | os comuns | Números e setas; atalhos continuam | Alternam certo; Copy continua copiando com as travas ligadas | W, X | S | aprovado | pendente |
++| Scroll Lock, Pause | os comuns | Não atrapalham a digitação | A letra seguinte chega certa | W | S | aprovado | pendente |
++| LEDs | `0x1f` declarado | Num, Caps, Scroll e Compose acendem | Não dá para simular | nenhuma | M | não se aplica | pendente |
++
++## Acentos
++
++Frase digitada tecla a tecla no layout `us(intl)`:
++`Ação, açúcar, coração, maçã, São João, Ç, café, avô, você, à, ü, €`, e
++depois `"'\[]{}` com os acentos seguidos de espaço.
++
++| Programa | Wayland | XWayland | X11 |
++|---|---|---|---|
++| GTK 3 | aprovado | aprovado | aprovado |
++| GTK 4 | aprovado | não se aplica | aprovado |
++| Qt 6 | aprovado | aprovado | aprovado |
++| Firefox | aprovado | aprovado | aprovado |
++| VSCodium (Chromium) | aprovado; antes, **ć** | aprovado; antes, **ć** | aprovado |
++
++O ciclo digitar, recortar, colar, desfazer, refazer e copiar passou nos
++mesmos programas. O GTK 3 é a exceção: o campo de texto dele não tem
++desfazer.
++
++Um segundo teclado ABNT2 virtual, usado ao mesmo tempo no Wayland e no
++XWayland, escreveu a mesma frase com o layout dele. O € é a exceção: no ABNT2,
++AltGr+E faz `°`, o que mostra que as opções do Sun não passam para os outros.
++
++## Bloqueio
++
++| Caso | Resultado | Evidência |
++|---|---|---|
++| Wayland, gtklock real, um e dois monitores | As duas saídas cobertas, um bloqueador | S |
++| X11, xsecurelock real | Um bloqueador, tela de senha na frente | S |
++| Teclas com a tela bloqueada | O programa não recebe nada; o volume continua | S |
++| Bloqueador que falha | Erro, aviso "A tela não foi bloqueada", nada de energia | S |
++| Outra sessão da mesma conta já bloqueada | Não conta como bloqueada | S |
++| Desbloqueio com a senha | Não testado: exige a senha do usuário | pendente |
++
++## Perfil e instalação
++
++| Caso | Resultado |
++|---|---|
++| Migrar a cópia do perfil em uso | Só as teclas novas entram; atalhos próprios ficam |
++| Migrar outra vez | Nada muda |
++| `undo` | Os arquivos voltam idênticos aos originais |
++| Sincronização do WPrefs depois | Nada muda |
++| wlmaker antigo com o perfil novo | As teclas saem, a sessão abre |
++| Sem o Sun conectado | `status` informa; nada falha |
++| Sem `ddcutil`, `brightnessctl`, `notify-send` ou monitor com DDC/CI | Avisa uma vez e segue |
++
++Os pacotes `windowmaker` -29, `wlmaker` -28 e os do `big-wm` foram compilados
++com o `makepkg` antes da [revisão](#revisão); os ensaios desta página são
++dessa versão. Os testes próprios do Window Maker e do wlmaker (30 de 30)
++passaram. Com os binários extraídos dos pacotes, a área de trabalho, o som, o
++brilho, os acentos, a edição e a lua passaram de novo nas duas sessões. O
++`pacman -U --print` aceita o conjunto por cima do instalado; **a instalação em
++si não foi feita**.
++
++A regra da lua, compilada numa raiz à parte com as do systemd, só responde
++ao `0430:0005`: o mouse Sun, um teclado Logitech e o botão do gabinete ficam
++fora.
++
++## Testes automáticos
++
++| Conjunto | Resultado |
++|---|---|
++| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 27 e 57 verificações, todas certas (eram 10, 26 e 56 antes da revisão) |
++| `tests/run.sh` inteiro | 91 certas e 1 falha, corrigida em seguida |
++| ShellCheck, lint de textos, catálogos | Sem erros |
++
++A falha era do próprio teste: `tests/integration/idle.sh` abria o modelo novo
++do `Config.plist` com o wlmaker instalado, que ainda não conhece `AppKey`.
++Agora ele pula essa parte com um wlmaker antigo e passa inteiro com o novo.
++
++Depois da correção, a suíte inteira rodou de novo: todas as verificações
++passaram (88). Nessa segunda vez a estação estava sem ShellCheck e sem Xvfb,
++e as partes que dependem deles foram puladas; na primeira, elas rodaram.
++
++## Revisão
++
++Uma revisão do código, em 18 de dezembro, achou e corrigiu o seguinte. A
++coluna Teste diz qual ganhou teste automático. Para o bloqueio, as regras por
++aplicativo e o `WindowRaiseLower`, o teste novo também foi rodado contra o
++código antigo, e falhou.
++
++| Onde | Problema | Correção | Teste |
++|---|---|---|---|
++| `big-wm-lock` | Sem `XDG_RUNTIME_DIR`, o gtklock e o swaylock nem eram chamados (redirecionamento para um descritor vazio) | O descritor da trava passa a ser o `/dev/null` | sim |
++| `big-wm-lock` | O i3lock encerrado com a sessão avisava "A tela não foi bloqueada" | O encerramento não conta como falha | não |
++| `big-wm-media` | Com o `pactl`, volume ilegível levava o Volume + a 100% | Nada muda se o volume não pode ser lido | sim |
++| `big-wm-media` | O estado em `/tmp` aceitava pasta de outro dono ou link | Dono e links conferidos nos dois níveis | não |
++| `big-wm-app-key` e `AppKey` | Uma seção `[terminal]` do usuário com `match` próprio apagava os padrões do sistema: o Copiar do foot virava Ctrl+C | Os `match` de todos os arquivos somam | sim, nos dois |
++| `big-wm-app-key` | `; comentário` no fim da linha entrava no valor | Cortado, como no wlmaker | sim |
++| `big-wm-app-key` | `native` sem janela em foco chamava o xdotool sem janela | Sai sem fazer nada | não |
++| `big-wm-session.install` | O `systemd-hwdb update` rodava uma vez por teclado | Uma vez só | não |
++| `AppKey` | Os modificadores eram sempre as teclas da esquerda: com `ctrl:swapcaps` o Ctrl+C saía como Caps+C | As teclas vêm do mapa | sim |
++| `AppKey` | Com um layout sem letras latinas em uso, os atalhos não saíam | A letra vem de outro layout | sim |
++| `AppKey` | Padrão com mais de 127 letras era ignorado; falta de memória deixava uma regra pela metade | Sem limite; a regra incompleta é descartada | sim, o padrão longo |
++| `AppKey` | Pelo menu (sem tecla), não enviava nada | Usa o teclado do assento | não |
++| `AppKey` | Uma janela X11 qualquer em foco era tomada pela janela ativa | Confere o processo da janela X11 | não |
++| `Repeat` | Dois teclados segurando teclas repetiam o atalho um do outro; um atalho que parou de valer (tela bloqueada) seguia repetindo | A repetição é do teclado que a começou e para quando o atalho não vale | sim |
++| `AcuteCedilla` | O resultado da detecção do Chromium ficava guardado pelo número do processo, que se repete; Flatpak não era reconhecido | Sem cache; os arquivos são procurados na raiz do próprio processo | sim, sem o Flatpak |
++| `AcuteCedilla` | O acento guardado esperava a superfície antiga, que podia já não existir | Descartado quando o foco muda | não |
++| `WindowRaiseLower` | Com uma janela em tela cheia em outro monitor, a janela do topo nunca descia | A tela cheia não conta como topo | sim |
++| `CommandKeys` | Só o primeiro código de cada tecla era capturado; teclas fora do mapa na partida se perdiam; duas teclas seguradas ao mesmo tempo se atrapalhavam; sem `DetectableAutoRepeat`, o modo `Release` disparava a cada repetição | Todos os códigos, de novo a cada troca de mapa, estado por tecla e repetição reconhecida também sem a extensão; aviso quando a tecla tira um atalho ou o modo é inválido | não; compila sem avisos |
++| `packages` | O `.SRCINFO` do `wlmaker` e do `windowmaker` não acompanhava o `PKGBUILD` | Gerado de novo | sim, no `tools/check.sh` do repositório keyboard-sun-microsystem-model-type-6 |
++
++Depois da revisão, os testes do wlmaker (30 de 30) passaram de novo com a
++árvore corrigida, e o `makepkg` aplicou todos os patches e conferiu as somas.
++O `tests/run.sh` inteiro também passou de novo (88 verificações), sem
++ShellCheck, Xvfb e `/dev/uinput` nesta estação: as partes que dependem deles
++ficam para o CI.
++
++## Roteiro com o teclado
++
++Leva poucos minutos. Faça na ordem: o passo 2 garante que a lua não desliga
++nada antes de ela ser apertada. Os códigos das teclas já foram conferidos.
++
++1. Salve seu trabalho. Instale os pacotes novos (`wlmaker`, `windowmaker` e os
++   do `big-wm`) e o `ddcutil`, que o brilho de um monitor externo exige. Saia
++   da sessão e entre de novo.
++2. Rode `big-wm-keyboard`. **Só continue se aparecer "Tecla da lua:
++   bloqueia a tela".** Se não aparecer, desconecte o teclado, conecte e rode de novo.
++3. Aperte a lua curta, longa e com Shift. Depois aperte-a com a tela já
++   bloqueada.
++4. Num editor, digite a frase dos acentos e use Cut, Paste, Undo, Again e
++   Copy. No VSCodium, confira ´ e c.
++5. Num terminal, rode `sleep 60` e aperte Copy: o `sleep` continua.
++6. Aperte Help, Open e Props na área de trabalho, Front com duas janelas
++   sobrepostas e Find no Firefox.
++7. Aperte volume, mudo, e os dois com Shift.
++8. Confira as luzes de Num, Caps e Scroll Lock e a da Compose.
++9. Desconecte e reconecte o teclado; depois suspenda e acorde o computador.
++    Rode `big-wm-keyboard` e repita a lua e a Compose nas duas vezes.
++10. Repita os passos 3 a 7 na sessão Window Maker (X11).
++
++Anote só a tecla e o resultado, sem o que foi digitado.
++
++| Passo | Wayland | X11 | Observação |
++|---|---|---|---|
++| 2 e 3, lua | | | |
++| 4, acentos e edição | | | |
++| 5, Copy no terminal | | | |
++| 6, área de trabalho e janelas | | | |
++| 7, som e brilho | | | |
++| 8, luzes | | | |
++| 9, reconexão e suspensão | | | |
+diff --git a/pkgbuild/PKGBUILD b/pkgbuild/PKGBUILD
+index 7d6f188..a9b9c9f 100644
+--- a/pkgbuild/PKGBUILD
++++ b/pkgbuild/PKGBUILD
+@@ -76,6 +76,7 @@ package_big-wm-session() {
+ 	# editar, e o pacman não sobrescreve a edição.
+ 	backup=('etc/xdg/windowmaker-mimeapps.list' 'etc/xdg/wlmaker-mimeapps.list'
+ 	        'etc/xdg/windowmaker-xdg-terminals.list' 'etc/xdg/wlmaker-xdg-terminals.list')
++	install=big-wm-session.install
+ 	depends=(
+ 		'big-wm-themes'
+ 		# Sacudir o mouse para achar o ponteiro (menu Configurações); a mesma
+@@ -96,8 +97,11 @@ package_big-wm-session() {
+ 		# 0.6.0: Preferências > Rolagem com os monitores juntos e os atalhos do niri
+ 		'wmake-zones>=0.6.0'
+ 		# 12: dockapp acoplado inicia com a sessão; dicas do Motif mudadas
+-		# com a janela aberta (Telegram, Qt)
+-		'windowmaker>=0.96.0.r130.g558e67f-13'
++		# com a janela aberta (Telegram, Qt); 29: CommandKeys, as teclas
++		# multimídia e as do Sun Type 6
++		'windowmaker>=0.96.0.r130.g558e67f-29'
++		# big-wm-app-key: Copiar, Colar, Desfazer... do Sun Type 6 no X11
++		'xdotool'
+ 		'bash' 'dbus' 'systemd' 'gtk3' 'xdg-utils' 'xdg-user-dirs' 'xorg-setxkbmap'
+ 		'xdg-desktop-portal-gtk' 'xdg-terminal-exec' 'libnotify'
+ 		'xsettingsd' # tema GTK claro/escuro ao vivo (XSETTINGS) na sessão X11
+@@ -177,7 +181,9 @@ package_big-wm-session() {
+ 		'picom: sombras e transições suaves (compositor X11)'
+ 		'qrencode: Área de transferência > Código QR (feito no computador, sem rede)'
+ 		'gtksourceview4: Área de transferência > Editar com cores de sintaxe'
+-		'xdotool: Área de transferência > Ctrl+Enter cola o item no X11'
++		'brightnessctl: teclas de brilho no painel do notebook (big-wm-media)'
++		'ddcutil: teclas de brilho no monitor externo, por DDC/CI (big-wm-media)'
++		'xorg-xinput: tecla Compose só no Sun Type 6 quando o layout não vem do localectl (X11)'
+ 		'xf86-video-intel: placas Intel Gen4 (GMA X3000/4500) sem travar a GPU (big-wm-intel-gen4)'
+ 		# Menu Configurações (big-wm-menu-migrate: cada item entra num menu
+ 		# existente só com o programa instalado)
+@@ -197,7 +203,7 @@ package_big-wm-session() {
+ 		'ashyterm: terminal padrão (Ctrl+Alt+T, Abrir terminal aqui no Thunar)'
+ 		'network-manager-applet: rede na bandeja'
+ 		'bigsound: filtro de ruído do microfone na bandeja (big-wm-mic-tray)'
+-		'wireplumber: Silenciar microfone pela bandeja (wpctl)'
++		'wireplumber: teclas de volume e Silenciar microfone pela bandeja (wpctl)'
+ 		'python-pyqt5: janelas do HP Device Manager e do HP Scan (HPLIP)'
+ 		'scrcpy: espelhar e controlar Android (big-wm-scrcpy)'
+ 		'uxplay: Receptor AirPlay (big-wm-airplay)'
+@@ -272,8 +278,10 @@ package_big-wm-wayland() {
+ 		# monitor volta com a tela bloqueada (0188); r96-16: os comandos
+ 		# overview, workspace e column dos atalhos da Rolagem (0191-0208);
+ 		# r96-17: a chave Monitors do wmake-zones 0.6.0 (0210); r96-19:
+-		# GeneratePlistMenuOnOpen, o menu Recentes refeito a cada abertura (0213)
+-		'wlmaker>=1:0.8.r96.g5576886-19' 'xorg-xwayland' 'swaybg'
++		# GeneratePlistMenuOnOpen, o menu Recentes refeito a cada abertura
++		# (0213); r96-28: ações AppKey e WindowRaiseLower, Repeat, opções por
++		# teclado e a cedilha no Chromium (0234, 0235)
++		'wlmaker>=1:0.8.r96.g5576886-28' 'xorg-xwayland' 'swaybg'
+ 		# startbigwm-wayland, big-wm-dockapps e os atalhos de wayland-bin
+ 		'bash'
+ 		# Tela de bloqueio OPENSTEP (ext-session-lock); swaylock de reserva.
+@@ -297,10 +305,7 @@ package_big-wm-wayland() {
+ 		'wl-clipboard'
+ 	)
+ 	optdepends=(
+-		'wireplumber: teclas de volume (wpctl)'
+ 		'playerctl: teclas de mídia'
+-		'brightnessctl: teclas de brilho'
+-		'xdotool: Forçar o fechamento (Ctrl+Alt+Esc) de janelas do XWayland'
+ 		'xorg-xprop: Forçar o fechamento (Ctrl+Alt+Esc) de janelas do XWayland'
+ 	)
+ 
+diff --git a/pkgbuild/big-wm-session.install b/pkgbuild/big-wm-session.install
+new file mode 100644
+index 0000000..4a297f4
+--- /dev/null
++++ b/pkgbuild/big-wm-session.install
+@@ -0,0 +1,28 @@
++# shellcheck shell=bash
++# A lua do Sun Type 6 USB (61-big-wm-sun-type6.hwdb): o hook do systemd
++# recompila o hwdb só no fim da transação, e um teclado já conectado só muda
++# ao ser relido. Com o Sun conectado, recompila aqui e relê só os eventos
++# dele; nenhum outro dispositivo é tocado.
++_sun_type6() {
++	local event found=()
++	[ -x /usr/bin/udevadm ] || return 0
++	for event in /sys/class/input/event*; do
++		[ "$(cat "$event/device/id/vendor" 2>/dev/null)" = 0430 ] &&
++			[ "$(cat "$event/device/id/product" 2>/dev/null)" = 0005 ] &&
++			found+=("$event")
++	done
++	[ "${#found[@]}" -gt 0 ] || return 0
++	systemd-hwdb update 2>/dev/null
++	for event in "${found[@]}"; do
++		udevadm trigger --action=change "$event" 2>/dev/null
++	done
++	return 0
++}
++
++post_install() {
++	_sun_type6
++}
++
++post_upgrade() {
++	_sun_type6
++}
+diff --git a/po/POTFILES b/po/POTFILES
+index cd1b5a8..52f64a6 100644
+--- a/po/POTFILES
++++ b/po/POTFILES
+@@ -9,12 +9,14 @@ session/bin/big-wm-clipboard
+ session/bin/big-wm-compositor
+ session/bin/big-wm-dock-settings
+ session/bin/big-wm-hp
++session/bin/big-wm-keyboard
+ session/bin/big-wm-kill
+ session/bin/big-wm-exit
+ session/bin/big-wm-doctor
+ session/bin/big-wm-launcher
+ session/bin/big-wm-lock
+ session/bin/big-wm-lock-settings
++session/bin/big-wm-media
+ session/bin/big-wm-scrcpy
+ session/bin/big-wm-screen-reader
+ session/bin/big-wm-screenshot
+diff --git a/po/big-wm.pot b/po/big-wm.pot
+index c715aeb..e61c1b7 100644
+--- a/po/big-wm.pot
++++ b/po/big-wm.pot
+@@ -8,7 +8,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: big-wm\n"
+ "Report-Msgid-Bugs-To: https://github.com/big-windowmaker/big-wm/issues\n"
+-"POT-Creation-Date: 2026-12-12 05:32-0300\n"
++"POT-Creation-Date: 2026-12-17 01:41-0300\n"
+ "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+ "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+ "Language-Team: LANGUAGE <LL@li.org>\n"
+@@ -323,7 +323,8 @@ msgstr ""
+ msgid "Volume and microphone"
+ msgstr ""
+ 
+-#: session/bin/big-wm-appmenu:149
++#: session/bin/big-wm-appmenu:149 session/bin/big-wm-media:73
++#: session/bin/big-wm-media:79 session/bin/big-wm-media:100
+ msgid "Volume"
+ msgstr ""
+ 
+@@ -498,413 +499,413 @@ msgstr ""
+ msgid "Recent"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1234 session/bin/big-wm-clipboard:1241
++#: session/bin/big-wm-clipboard:1254 session/bin/big-wm-clipboard:1261
+ msgid "Text"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1235
++#: session/bin/big-wm-clipboard:1255
+ msgid "Link"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1236 session/bin/big-wm-clipboard:1242
++#: session/bin/big-wm-clipboard:1256 session/bin/big-wm-clipboard:1262
+ msgid "Code"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1237
++#: session/bin/big-wm-clipboard:1257
+ msgid "Color"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1238 session/bin/big-wm-clipboard:1242
++#: session/bin/big-wm-clipboard:1258 session/bin/big-wm-clipboard:1262
+ msgid "Files"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1239 session/bin/big-wm-clipboard:1524
+-#: session/bin/big-wm-clipboard:1599 session/bin/big-wm-clipboard:1600
+-#: session/bin/big-wm-clipboard:2019
++#: session/bin/big-wm-clipboard:1259 session/bin/big-wm-clipboard:1544
++#: session/bin/big-wm-clipboard:1619 session/bin/big-wm-clipboard:1620
++#: session/bin/big-wm-clipboard:2039
+ msgid "Image"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1240 session/bin/big-wm-launcher:66
++#: session/bin/big-wm-clipboard:1260 session/bin/big-wm-launcher:66
+ msgid "All"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1240
++#: session/bin/big-wm-clipboard:1260
+ msgid "Favorites"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1240
++#: session/bin/big-wm-clipboard:1260
+ msgid "Pinned"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1241
++#: session/bin/big-wm-clipboard:1261
+ msgid "Links"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1241 session/bin/big-wm-dock-settings:283
++#: session/bin/big-wm-clipboard:1261 session/bin/big-wm-dock-settings:283
+ msgid "Images"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1242
++#: session/bin/big-wm-clipboard:1262
+ msgid "Colors"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1256
++#: session/bin/big-wm-clipboard:1276
+ #, python-brace-format
+ msgid "Today {time}"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1258
++#: session/bin/big-wm-clipboard:1278
+ #, python-brace-format
+ msgid "Yesterday {time}"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1338
++#: session/bin/big-wm-clipboard:1358
+ msgid "Clipboard"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1362
++#: session/bin/big-wm-clipboard:1382
+ msgid "Copy history"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1369
++#: session/bin/big-wm-clipboard:1389
+ msgid ""
+ "Enter or a double-click copies the item. The right mouse button opens the "
+ "options: edit, view, favorites, pin, label and delete. Favorites and pinned "
+ "items stay when the history is cleared."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1378
++#: session/bin/big-wm-clipboard:1398
+ msgid "Private mode"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1380
++#: session/bin/big-wm-clipboard:1400
+ msgid ""
+ "While on, nothing copied is recorded, until it is turned off or the session "
+ "ends (Ctrl+Shift+P)"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1393
++#: session/bin/big-wm-clipboard:1413
+ msgid "Search the history"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1401
++#: session/bin/big-wm-clipboard:1421
+ msgid "Show only one kind of item"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1415
++#: session/bin/big-wm-clipboard:1435
+ msgid "Content"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1418
++#: session/bin/big-wm-clipboard:1438
+ msgid "Copied on"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1444 session/notifications/ui-center.c:699
++#: session/bin/big-wm-clipboard:1464 session/notifications/ui-center.c:699
+ msgid "Clear"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1446
++#: session/bin/big-wm-clipboard:1466
+ msgid "Clear the history (keep favorites and pinned)"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1447
++#: session/bin/big-wm-clipboard:1467
+ msgid "Clear the history, favorites and pinned"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1454
++#: session/bin/big-wm-clipboard:1474
+ msgid "Preferences..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1457 session/bin/big-wm-clipboard:1730
++#: session/bin/big-wm-clipboard:1477 session/bin/big-wm-clipboard:1750
+ #: session/bin/big-wm-doctor:611
+ msgid "Copy"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1460 session/bin/big-wm-clipboard:2011
+-#: session/bin/big-wm-clipboard:2064 session/bin/big-wm-doctor:612
++#: session/bin/big-wm-clipboard:1480 session/bin/big-wm-clipboard:2031
++#: session/bin/big-wm-clipboard:2084 session/bin/big-wm-doctor:612
+ #: session/bin/big-wm-lock-settings:238 session/mic-tray/big-wm-mic-tray.c:570
+ #: session/notifications/ui-center.c:703 session/notifications/ui-toast.c:211
+ msgid "Close"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1559
++#: session/bin/big-wm-clipboard:1579
+ msgctxt "item state"
+ msgid "Pinned"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1563
++#: session/bin/big-wm-clipboard:1583
+ #, python-brace-format
+ msgid "{n} file"
+ msgid_plural "{n} files"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1569
++#: session/bin/big-wm-clipboard:1589
+ msgid "formatted"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1616
++#: session/bin/big-wm-clipboard:1636
+ msgid "Nothing found."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1618
++#: session/bin/big-wm-clipboard:1638
+ msgid "Private mode: nothing copied is recorded."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1620
++#: session/bin/big-wm-clipboard:1640
+ msgid "Recording is off (Preferences)."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1622
++#: session/bin/big-wm-clipboard:1642
+ msgid ""
+ "The history is empty.\n"
+ "What you copy shows up here."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1634
++#: session/bin/big-wm-clipboard:1654
+ msgid "saved on disk"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1634
++#: session/bin/big-wm-clipboard:1654
+ msgid "this session only"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1635
++#: session/bin/big-wm-clipboard:1655
+ #, python-brace-format
+ msgid "{n} item"
+ msgid_plural "{n} items"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1637
++#: session/bin/big-wm-clipboard:1657
+ #, python-brace-format
+ msgid "{n} shown"
+ msgid_plural "{n} shown"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1638
++#: session/bin/big-wm-clipboard:1658
+ #, python-brace-format
+ msgid "{n} favorite"
+ msgid_plural "{n} favorites"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1639
++#: session/bin/big-wm-clipboard:1659
+ #, python-brace-format
+ msgid "{n} pinned"
+ msgid_plural "{n} pinned"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1642
++#: session/bin/big-wm-clipboard:1662
+ msgid "private mode: nothing is recorded"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1644
++#: session/bin/big-wm-clipboard:1664
+ msgid "recording off"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1646
++#: session/bin/big-wm-clipboard:1666
+ msgid "on X11 the wmcliphist dockapp records what is copied: it is not running"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1732
++#: session/bin/big-wm-clipboard:1752
+ msgid "Paste"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1734
++#: session/bin/big-wm-clipboard:1754
+ msgid "Copy as plain text"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1737
++#: session/bin/big-wm-clipboard:1757
+ msgid "Edit..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1738
++#: session/bin/big-wm-clipboard:1758
+ msgid "View..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1740
++#: session/bin/big-wm-clipboard:1760
+ msgid "Open link"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1743
++#: session/bin/big-wm-clipboard:1763
+ msgid "Open file"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1744 session/bin/big-wm-screenshot:152
++#: session/bin/big-wm-clipboard:1764 session/bin/big-wm-screenshot:152
+ msgid "Open folder"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1746
++#: session/bin/big-wm-clipboard:1766
+ msgid "Save image as..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1748
++#: session/bin/big-wm-clipboard:1768
+ msgid "QR code..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1751
++#: session/bin/big-wm-clipboard:1771
+ msgid "Remove from favorites"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1753
++#: session/bin/big-wm-clipboard:1773
+ msgid "Add to favorites"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1755
++#: session/bin/big-wm-clipboard:1775
+ msgid "Unpin"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1757
++#: session/bin/big-wm-clipboard:1777
+ msgid "Pin to the top"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1758
++#: session/bin/big-wm-clipboard:1778
+ msgid "Label..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1760 session/bin/big-wm-clipboard:2090
++#: session/bin/big-wm-clipboard:1780 session/bin/big-wm-clipboard:2110
+ msgid "Delete"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1789
++#: session/bin/big-wm-clipboard:1810
+ msgid "Not copied: the item is no longer in the history."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1794
++#: session/bin/big-wm-clipboard:1814
+ msgid "Could not copy: install wl-clipboard (Wayland) or xsel (X11)."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1898
++#: session/bin/big-wm-clipboard:1918
+ #, python-brace-format
+ msgid "Could not open: {error}"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1940
++#: session/bin/big-wm-clipboard:1960
+ msgid "Edit item"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1940 session/bin/big-wm-clipboard:2071
+-#: session/bin/big-wm-clipboard:2089 session/bin/big-wm-clipboard:2111
++#: session/bin/big-wm-clipboard:1960 session/bin/big-wm-clipboard:2091
++#: session/bin/big-wm-clipboard:2109 session/bin/big-wm-clipboard:2131
+ #: session/bin/big-wm-dock-settings:281 session/bin/big-wm-exit:63
+ #: session/bin/big-wm-launcher:76 session/lockscreen/big-wm-lockscreen.c:209
+ msgid "Cancel"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1941
++#: session/bin/big-wm-clipboard:1961
+ msgid "Save as new"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1941 session/bin/big-wm-clipboard:2072
+-#: session/bin/big-wm-clipboard:2112
++#: session/bin/big-wm-clipboard:1961 session/bin/big-wm-clipboard:2092
++#: session/bin/big-wm-clipboard:2132
+ msgid "Save"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1947 session/notifications/ui-center.c:723
++#: session/bin/big-wm-clipboard:1967 session/notifications/ui-center.c:723
+ msgid "Undo"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1948
++#: session/bin/big-wm-clipboard:1968
+ msgid "Redo"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1950
++#: session/bin/big-wm-clipboard:1970
+ msgid "Select all"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1997
++#: session/bin/big-wm-clipboard:2017
+ msgid ""
+ "Not saved: the text is larger than the space for the history (Preferences)."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2003
++#: session/bin/big-wm-clipboard:2023
+ msgid "Not saved: the history is unavailable or no longer has this item."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2011
++#: session/bin/big-wm-clipboard:2031
+ msgid "View item"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2038
++#: session/bin/big-wm-clipboard:2058
+ msgid "Save image as"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2041
++#: session/bin/big-wm-clipboard:2061
+ msgid "image"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2050
++#: session/bin/big-wm-clipboard:2070
+ #, python-brace-format
+ msgid "Could not save: {error}"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2062
++#: session/bin/big-wm-clipboard:2082
+ msgid "Could not make a QR code of this item (too long?)."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2064
++#: session/bin/big-wm-clipboard:2084
+ msgid "QR code"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2071
++#: session/bin/big-wm-clipboard:2091
+ msgid "Label"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2073
++#: session/bin/big-wm-clipboard:2093
+ msgid "A short name to find the item in the search:"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2084
++#: session/bin/big-wm-clipboard:2104
+ msgid "Delete the whole history? Favorites and pinned items stay."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2086
++#: session/bin/big-wm-clipboard:2106
+ msgid "Delete the whole history, all favorites and pinned items?"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2105 session/bin/big-wm-clipboard:2156
++#: session/bin/big-wm-clipboard:2125 session/bin/big-wm-clipboard:2176
+ msgid "Could not change the private mode."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2111
++#: session/bin/big-wm-clipboard:2131
+ msgid "Clipboard preferences"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2113
++#: session/bin/big-wm-clipboard:2133
+ msgid "Record what is copied"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2115
++#: session/bin/big-wm-clipboard:2135
+ msgid "Private mode until the session ends"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2119
++#: session/bin/big-wm-clipboard:2139
+ msgid "Keep the history after restarting the computer"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2124
++#: session/bin/big-wm-clipboard:2144
+ msgid "Items in the history:"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2125
++#: session/bin/big-wm-clipboard:2145
+ msgid "Delete items older than (days, 0 = never):"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2126
++#: session/bin/big-wm-clipboard:2146
+ msgid "Do not record texts larger than (KiB):"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2127
++#: session/bin/big-wm-clipboard:2147
+ msgid "Do not record images larger than (MiB):"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2128
++#: session/bin/big-wm-clipboard:2148
+ msgid "Space for the history (MiB):"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2135
++#: session/bin/big-wm-clipboard:2155
+ msgid ""
+ "Passwords copied from managers that mark them (such as KeePassXC) are not "
+ "recorded. Other passwords copied as plain text cannot be recognized: use the "
+@@ -1023,6 +1024,53 @@ msgid ""
+ "Settings."
+ msgstr ""
+ 
++#: session/bin/big-wm-keyboard:434
++msgid "The installed wlmaker does not have these keys yet: update the package."
++msgstr ""
++
++#: session/bin/big-wm-keyboard:481
++msgid "not connected"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:484
++msgid "Moon key: locks the screen"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:486
++msgid ""
++"Moon key: NOT PROTECTED, it may turn the computer off. Reconnect the "
++"keyboard or restart."
++msgstr ""
++
++#: session/bin/big-wm-keyboard:488
++msgid "has the special keys"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:489
++msgid "does not have the special keys (update the package)"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:492
++msgid "special keys in your profile"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:493
++msgid "no special keys in your profile"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:495 session/bin/big-wm-doctor:543
++#: session/bin/big-wm-doctor:546 session/bin/big-wm-doctor:550
++msgid "none"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:496
++msgid "from Big WindowMaker (acute accent and c make ç)"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:497
++msgid "yours, not changed"
++msgstr ""
++
+ #: session/bin/big-wm-kill:49
+ msgid "Force quit"
+ msgstr ""
+@@ -1385,11 +1433,6 @@ msgstr ""
+ msgid "Crashes (7 days)"
+ msgstr ""
+ 
+-#: session/bin/big-wm-doctor:543 session/bin/big-wm-doctor:546
+-#: session/bin/big-wm-doctor:550
+-msgid "none"
+-msgstr ""
+-
+ #: session/bin/big-wm-doctor:545
+ msgid "Failed services"
+ msgstr ""
+@@ -1934,26 +1977,66 @@ msgstr ""
+ msgid "Only in the X11 session: in Wayland the compositor is wlmaker itself."
+ msgstr ""
+ 
+-#: session/bin/big-wm-lock:170 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:133
++msgid "The screen was not locked"
++msgstr ""
++
++#: session/bin/big-wm-lock:134
++msgid "The lock screen could not start. Your session is still open."
++msgstr ""
++
++#: session/bin/big-wm-lock:194 session/lockscreen/big-wm-lockscreen.c:208
+ msgid "Session locked"
+ msgstr ""
+ 
+-#: session/bin/big-wm-lock:171 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:195 session/lockscreen/big-wm-lockscreen.c:208
+ msgid "Password:"
+ msgstr ""
+ 
+-#: session/bin/big-wm-lock:172 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:196 session/lockscreen/big-wm-lockscreen.c:208
+ msgid "Type your password"
+ msgstr ""
+ 
+-#: session/bin/big-wm-lock:173 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:197 session/lockscreen/big-wm-lockscreen.c:210
+ msgid "Unlock"
+ msgstr ""
+ 
+-#: session/bin/big-wm-lock:174 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:198 session/lockscreen/big-wm-lockscreen.c:210
+ msgid "Date"
+ msgstr ""
+ 
++#: session/bin/big-wm-media:73
++msgid "Muted"
++msgstr ""
++
++#: session/bin/big-wm-media:100
++msgid "Install wireplumber or libpulse to use the volume keys."
++msgstr ""
++
++#: session/bin/big-wm-media:178 session/bin/big-wm-media:184
++#: session/bin/big-wm-media:196 session/bin/big-wm-media:220
++#: session/bin/big-wm-media:225
++msgid "Brightness"
++msgstr ""
++
++#: session/bin/big-wm-media:184
++msgid "Install brightnessctl to adjust the brightness of this screen."
++msgstr ""
++
++#: session/bin/big-wm-media:196
++msgid "This screen does not accept brightness adjustment."
++msgstr ""
++
++#: session/bin/big-wm-media:220
++msgid "Install ddcutil to adjust the brightness of an external monitor."
++msgstr ""
++
++#: session/bin/big-wm-media:225
++msgid ""
++"This monitor does not accept brightness adjustment by the computer (DDC/CI). "
++"Use its own buttons."
++msgstr ""
++
+ #: session/bin/big-wm-screen-reader:43 session/bin/big-wm-screen-reader:52
+ #: session/bin/big-wm-screen-reader:62
+ msgid "Screen reader"
+@@ -2195,8 +2278,8 @@ msgstr ""
+ msgid "Start with the session"
+ msgstr ""
+ 
+-#: session/notifications/server.c:429 session/notifications/sni.c:170
+-#: session/notifications/sni.c:183 session/notifications/ui-center.c:688
++#: session/notifications/server.c:429 session/notifications/sni.c:179
++#: session/notifications/sni.c:193 session/notifications/ui-center.c:688
+ #: session/notifications/ui-center.c:820
+ msgid "Notifications"
+ msgstr ""
+diff --git a/po/es.po b/po/es.po
+index 3f74fe2..c489ca1 100644
+--- a/po/es.po
++++ b/po/es.po
+@@ -7,7 +7,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: big-wm\n"
+ "Report-Msgid-Bugs-To: https://github.com/big-windowmaker/big-wm/issues\n"
+-"POT-Creation-Date: 2026-12-12 05:32-0300\n"
++"POT-Creation-Date: 2026-12-17 01:41-0300\n"
+ "PO-Revision-Date: 2026-11-09 06:30-0300\n"
+ "Last-Translator: Big WindowMaker <https://github.com/big-windowmaker>\n"
+ "Language-Team: Spanish\n"
+@@ -322,9 +322,10 @@ msgstr ""
+ msgid "Volume and microphone"
+ msgstr "Volumen y micrófono"
+ 
+-#: session/bin/big-wm-appmenu:149
++#: session/bin/big-wm-appmenu:149 session/bin/big-wm-media:73
++#: session/bin/big-wm-media:79 session/bin/big-wm-media:100
+ msgid "Volume"
+-msgstr ""
++msgstr "Volumen"
+ 
+ #: session/bin/big-wm-appmenu:150
+ msgid "Music player control"
+@@ -501,417 +502,417 @@ msgstr "Recordar los comandos"
+ msgid "Recent"
+ msgstr "Usados recientemente"
+ 
+-#: session/bin/big-wm-clipboard:1234 session/bin/big-wm-clipboard:1241
++#: session/bin/big-wm-clipboard:1254 session/bin/big-wm-clipboard:1261
+ msgid "Text"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1235
++#: session/bin/big-wm-clipboard:1255
+ msgid "Link"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1236 session/bin/big-wm-clipboard:1242
++#: session/bin/big-wm-clipboard:1256 session/bin/big-wm-clipboard:1262
+ msgid "Code"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1237
++#: session/bin/big-wm-clipboard:1257
+ msgid "Color"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1238 session/bin/big-wm-clipboard:1242
++#: session/bin/big-wm-clipboard:1258 session/bin/big-wm-clipboard:1262
+ msgid "Files"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1239 session/bin/big-wm-clipboard:1524
+-#: session/bin/big-wm-clipboard:1599 session/bin/big-wm-clipboard:1600
+-#: session/bin/big-wm-clipboard:2019
++#: session/bin/big-wm-clipboard:1259 session/bin/big-wm-clipboard:1544
++#: session/bin/big-wm-clipboard:1619 session/bin/big-wm-clipboard:1620
++#: session/bin/big-wm-clipboard:2039
+ msgid "Image"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1240 session/bin/big-wm-launcher:66
++#: session/bin/big-wm-clipboard:1260 session/bin/big-wm-launcher:66
+ msgid "All"
+ msgstr "Todas"
+ 
+-#: session/bin/big-wm-clipboard:1240
++#: session/bin/big-wm-clipboard:1260
+ msgid "Favorites"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1240
++#: session/bin/big-wm-clipboard:1260
+ msgid "Pinned"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1241
++#: session/bin/big-wm-clipboard:1261
+ msgid "Links"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1241 session/bin/big-wm-dock-settings:283
++#: session/bin/big-wm-clipboard:1261 session/bin/big-wm-dock-settings:283
+ msgid "Images"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1242
++#: session/bin/big-wm-clipboard:1262
+ msgid "Colors"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1256
++#: session/bin/big-wm-clipboard:1276
+ #, python-brace-format
+ msgid "Today {time}"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1258
++#: session/bin/big-wm-clipboard:1278
+ #, fuzzy, python-brace-format
+ msgid "Yesterday {time}"
+ msgstr "Ayer"
+ 
+-#: session/bin/big-wm-clipboard:1338
++#: session/bin/big-wm-clipboard:1358
+ msgid "Clipboard"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1362
++#: session/bin/big-wm-clipboard:1382
+ msgid "Copy history"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1369
++#: session/bin/big-wm-clipboard:1389
+ msgid ""
+ "Enter or a double-click copies the item. The right mouse button opens the "
+ "options: edit, view, favorites, pin, label and delete. Favorites and pinned "
+ "items stay when the history is cleared."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1378
++#: session/bin/big-wm-clipboard:1398
+ msgid "Private mode"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1380
++#: session/bin/big-wm-clipboard:1400
+ msgid ""
+ "While on, nothing copied is recorded, until it is turned off or the session "
+ "ends (Ctrl+Shift+P)"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1393
++#: session/bin/big-wm-clipboard:1413
+ msgid "Search the history"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1401
++#: session/bin/big-wm-clipboard:1421
+ msgid "Show only one kind of item"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1415
++#: session/bin/big-wm-clipboard:1435
+ msgid "Content"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1418
++#: session/bin/big-wm-clipboard:1438
+ msgid "Copied on"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1444 session/notifications/ui-center.c:699
++#: session/bin/big-wm-clipboard:1464 session/notifications/ui-center.c:699
+ msgid "Clear"
+ msgstr "Limpiar"
+ 
+-#: session/bin/big-wm-clipboard:1446
++#: session/bin/big-wm-clipboard:1466
+ msgid "Clear the history (keep favorites and pinned)"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1447
++#: session/bin/big-wm-clipboard:1467
+ msgid "Clear the history, favorites and pinned"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1454
++#: session/bin/big-wm-clipboard:1474
+ msgid "Preferences..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1457 session/bin/big-wm-clipboard:1730
++#: session/bin/big-wm-clipboard:1477 session/bin/big-wm-clipboard:1750
+ #: session/bin/big-wm-doctor:611
+ msgid "Copy"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1460 session/bin/big-wm-clipboard:2011
+-#: session/bin/big-wm-clipboard:2064 session/bin/big-wm-doctor:612
++#: session/bin/big-wm-clipboard:1480 session/bin/big-wm-clipboard:2031
++#: session/bin/big-wm-clipboard:2084 session/bin/big-wm-doctor:612
+ #: session/bin/big-wm-lock-settings:238 session/mic-tray/big-wm-mic-tray.c:570
+ #: session/notifications/ui-center.c:703 session/notifications/ui-toast.c:211
+ msgid "Close"
+ msgstr "Cerrar"
+ 
+-#: session/bin/big-wm-clipboard:1559
++#: session/bin/big-wm-clipboard:1579
+ msgctxt "item state"
+ msgid "Pinned"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1563
++#: session/bin/big-wm-clipboard:1583
+ #, python-brace-format
+ msgid "{n} file"
+ msgid_plural "{n} files"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1569
++#: session/bin/big-wm-clipboard:1589
+ msgid "formatted"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1616
++#: session/bin/big-wm-clipboard:1636
+ msgid "Nothing found."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1618
++#: session/bin/big-wm-clipboard:1638
+ msgid "Private mode: nothing copied is recorded."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1620
++#: session/bin/big-wm-clipboard:1640
+ msgid "Recording is off (Preferences)."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1622
++#: session/bin/big-wm-clipboard:1642
+ msgid ""
+ "The history is empty.\n"
+ "What you copy shows up here."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1634
++#: session/bin/big-wm-clipboard:1654
+ msgid "saved on disk"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1634
++#: session/bin/big-wm-clipboard:1654
+ msgid "this session only"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1635
++#: session/bin/big-wm-clipboard:1655
+ #, python-brace-format
+ msgid "{n} item"
+ msgid_plural "{n} items"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1637
++#: session/bin/big-wm-clipboard:1657
+ #, python-brace-format
+ msgid "{n} shown"
+ msgid_plural "{n} shown"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1638
++#: session/bin/big-wm-clipboard:1658
+ #, python-brace-format
+ msgid "{n} favorite"
+ msgid_plural "{n} favorites"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1639
++#: session/bin/big-wm-clipboard:1659
+ #, python-brace-format
+ msgid "{n} pinned"
+ msgid_plural "{n} pinned"
+ msgstr[0] ""
+ msgstr[1] ""
+ 
+-#: session/bin/big-wm-clipboard:1642
++#: session/bin/big-wm-clipboard:1662
+ msgid "private mode: nothing is recorded"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1644
++#: session/bin/big-wm-clipboard:1664
+ msgid "recording off"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1646
++#: session/bin/big-wm-clipboard:1666
+ msgid "on X11 the wmcliphist dockapp records what is copied: it is not running"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1732
++#: session/bin/big-wm-clipboard:1752
+ msgid "Paste"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1734
++#: session/bin/big-wm-clipboard:1754
+ msgid "Copy as plain text"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1737
++#: session/bin/big-wm-clipboard:1757
+ msgid "Edit..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1738
++#: session/bin/big-wm-clipboard:1758
+ msgid "View..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1740
++#: session/bin/big-wm-clipboard:1760
+ #, fuzzy
+ msgid "Open link"
+ msgstr "Abrir"
+ 
+-#: session/bin/big-wm-clipboard:1743
++#: session/bin/big-wm-clipboard:1763
+ #, fuzzy
+ msgid "Open file"
+ msgstr "Abrir la carpeta"
+ 
+-#: session/bin/big-wm-clipboard:1744 session/bin/big-wm-screenshot:152
++#: session/bin/big-wm-clipboard:1764 session/bin/big-wm-screenshot:152
+ msgid "Open folder"
+ msgstr "Abrir la carpeta"
+ 
+-#: session/bin/big-wm-clipboard:1746
++#: session/bin/big-wm-clipboard:1766
+ msgid "Save image as..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1748
++#: session/bin/big-wm-clipboard:1768
+ msgid "QR code..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1751
++#: session/bin/big-wm-clipboard:1771
+ msgid "Remove from favorites"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1753
++#: session/bin/big-wm-clipboard:1773
+ msgid "Add to favorites"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1755
++#: session/bin/big-wm-clipboard:1775
+ msgid "Unpin"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1757
++#: session/bin/big-wm-clipboard:1777
+ msgid "Pin to the top"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1758
++#: session/bin/big-wm-clipboard:1778
+ msgid "Label..."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1760 session/bin/big-wm-clipboard:2090
++#: session/bin/big-wm-clipboard:1780 session/bin/big-wm-clipboard:2110
+ msgid "Delete"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1789
++#: session/bin/big-wm-clipboard:1810
+ msgid "Not copied: the item is no longer in the history."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1794
++#: session/bin/big-wm-clipboard:1814
+ msgid "Could not copy: install wl-clipboard (Wayland) or xsel (X11)."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1898
++#: session/bin/big-wm-clipboard:1918
+ #, fuzzy, python-brace-format
+ msgid "Could not open: {error}"
+ msgstr "No se pudo ejecutar: {err}"
+ 
+-#: session/bin/big-wm-clipboard:1940
++#: session/bin/big-wm-clipboard:1960
+ msgid "Edit item"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1940 session/bin/big-wm-clipboard:2071
+-#: session/bin/big-wm-clipboard:2089 session/bin/big-wm-clipboard:2111
++#: session/bin/big-wm-clipboard:1960 session/bin/big-wm-clipboard:2091
++#: session/bin/big-wm-clipboard:2109 session/bin/big-wm-clipboard:2131
+ #: session/bin/big-wm-dock-settings:281 session/bin/big-wm-exit:63
+ #: session/bin/big-wm-launcher:76 session/lockscreen/big-wm-lockscreen.c:209
+ msgid "Cancel"
+ msgstr "Cancelar"
+ 
+-#: session/bin/big-wm-clipboard:1941
++#: session/bin/big-wm-clipboard:1961
+ msgid "Save as new"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1941 session/bin/big-wm-clipboard:2072
+-#: session/bin/big-wm-clipboard:2112
++#: session/bin/big-wm-clipboard:1961 session/bin/big-wm-clipboard:2092
++#: session/bin/big-wm-clipboard:2132
+ msgid "Save"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1947 session/notifications/ui-center.c:723
++#: session/bin/big-wm-clipboard:1967 session/notifications/ui-center.c:723
+ msgid "Undo"
+ msgstr "Deshacer"
+ 
+-#: session/bin/big-wm-clipboard:1948
++#: session/bin/big-wm-clipboard:1968
+ msgid "Redo"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1950
++#: session/bin/big-wm-clipboard:1970
+ msgid "Select all"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:1997
++#: session/bin/big-wm-clipboard:2017
+ msgid ""
+ "Not saved: the text is larger than the space for the history (Preferences)."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2003
++#: session/bin/big-wm-clipboard:2023
+ msgid "Not saved: the history is unavailable or no longer has this item."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2011
++#: session/bin/big-wm-clipboard:2031
+ msgid "View item"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2038
++#: session/bin/big-wm-clipboard:2058
+ msgid "Save image as"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2041
++#: session/bin/big-wm-clipboard:2061
+ msgid "image"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2050
++#: session/bin/big-wm-clipboard:2070
+ #, fuzzy, python-brace-format
+ msgid "Could not save: {error}"
+ msgstr "No se pudo ejecutar: {err}"
+ 
+-#: session/bin/big-wm-clipboard:2062
++#: session/bin/big-wm-clipboard:2082
+ msgid "Could not make a QR code of this item (too long?)."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2064
++#: session/bin/big-wm-clipboard:2084
+ msgid "QR code"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2071
++#: session/bin/big-wm-clipboard:2091
+ msgid "Label"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2073
++#: session/bin/big-wm-clipboard:2093
+ msgid "A short name to find the item in the search:"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2084
++#: session/bin/big-wm-clipboard:2104
+ msgid "Delete the whole history? Favorites and pinned items stay."
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2086
++#: session/bin/big-wm-clipboard:2106
+ msgid "Delete the whole history, all favorites and pinned items?"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2105 session/bin/big-wm-clipboard:2156
++#: session/bin/big-wm-clipboard:2125 session/bin/big-wm-clipboard:2176
+ #, fuzzy
+ msgid "Could not change the private mode."
+ msgstr "No se pudo capturar la pantalla."
+ 
+-#: session/bin/big-wm-clipboard:2111
++#: session/bin/big-wm-clipboard:2131
+ msgid "Clipboard preferences"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2113
++#: session/bin/big-wm-clipboard:2133
+ msgid "Record what is copied"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2115
++#: session/bin/big-wm-clipboard:2135
+ msgid "Private mode until the session ends"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2119
++#: session/bin/big-wm-clipboard:2139
+ msgid "Keep the history after restarting the computer"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2124
++#: session/bin/big-wm-clipboard:2144
+ msgid "Items in the history:"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2125
++#: session/bin/big-wm-clipboard:2145
+ msgid "Delete items older than (days, 0 = never):"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2126
++#: session/bin/big-wm-clipboard:2146
+ msgid "Do not record texts larger than (KiB):"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2127
++#: session/bin/big-wm-clipboard:2147
+ msgid "Do not record images larger than (MiB):"
+ msgstr ""
+ 
+-#: session/bin/big-wm-clipboard:2128
++#: session/bin/big-wm-clipboard:2148
+ #, fuzzy
+ msgid "Space for the history (MiB):"
+ msgstr "Quitar del historial"
+ 
+-#: session/bin/big-wm-clipboard:2135
++#: session/bin/big-wm-clipboard:2155
+ msgid ""
+ "Passwords copied from managers that mark them (such as KeePassXC) are not "
+ "recorded. Other passwords copied as plain text cannot be recognized: use the "
+@@ -1030,6 +1031,55 @@ msgid ""
+ "Settings."
+ msgstr ""
+ 
++#: session/bin/big-wm-keyboard:434
++msgid "The installed wlmaker does not have these keys yet: update the package."
++msgstr "El wlmaker instalado aún no tiene estas teclas: actualice el paquete."
++
++#: session/bin/big-wm-keyboard:481
++msgid "not connected"
++msgstr "no conectado"
++
++#: session/bin/big-wm-keyboard:484
++msgid "Moon key: locks the screen"
++msgstr "Tecla de la luna: bloquea la pantalla"
++
++#: session/bin/big-wm-keyboard:486
++msgid ""
++"Moon key: NOT PROTECTED, it may turn the computer off. Reconnect the "
++"keyboard or restart."
++msgstr ""
++"Tecla de la luna: SIN PROTECCIÓN, puede apagar el ordenador. Vuelva a "
++"conectar el teclado o reinicie."
++
++#: session/bin/big-wm-keyboard:488
++msgid "has the special keys"
++msgstr "tiene las teclas especiales"
++
++#: session/bin/big-wm-keyboard:489
++msgid "does not have the special keys (update the package)"
++msgstr "no tiene las teclas especiales (actualice el paquete)"
++
++#: session/bin/big-wm-keyboard:492
++msgid "special keys in your profile"
++msgstr "teclas especiales en su perfil"
++
++#: session/bin/big-wm-keyboard:493
++msgid "no special keys in your profile"
++msgstr "sin las teclas especiales en su perfil"
++
++#: session/bin/big-wm-keyboard:495 session/bin/big-wm-doctor:543
++#: session/bin/big-wm-doctor:546 session/bin/big-wm-doctor:550
++msgid "none"
++msgstr "ninguno"
++
++#: session/bin/big-wm-keyboard:496
++msgid "from Big WindowMaker (acute accent and c make ç)"
++msgstr "de Big WindowMaker (acento agudo y c dan ç)"
++
++#: session/bin/big-wm-keyboard:497
++msgid "yours, not changed"
++msgstr "suyo, sin cambios"
++
+ #: session/bin/big-wm-kill:49
+ msgid "Force quit"
+ msgstr ""
+@@ -1396,11 +1446,6 @@ msgstr ""
+ msgid "Crashes (7 days)"
+ msgstr ""
+ 
+-#: session/bin/big-wm-doctor:543 session/bin/big-wm-doctor:546
+-#: session/bin/big-wm-doctor:550
+-msgid "none"
+-msgstr ""
+-
+ #: session/bin/big-wm-doctor:545
+ msgid "Failed services"
+ msgstr ""
+@@ -1957,26 +2002,68 @@ msgstr ""
+ msgid "Only in the X11 session: in Wayland the compositor is wlmaker itself."
+ msgstr "Solo en la sesión X11: en Wayland el compositor es el propio wlmaker."
+ 
+-#: session/bin/big-wm-lock:170 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:133
++msgid "The screen was not locked"
++msgstr "La pantalla no se bloqueó"
++
++#: session/bin/big-wm-lock:134
++msgid "The lock screen could not start. Your session is still open."
++msgstr "La pantalla de bloqueo no se abrió. Su sesión sigue abierta."
++
++#: session/bin/big-wm-lock:194 session/lockscreen/big-wm-lockscreen.c:208
+ msgid "Session locked"
+ msgstr "Sesión bloqueada"
+ 
+-#: session/bin/big-wm-lock:171 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:195 session/lockscreen/big-wm-lockscreen.c:208
+ msgid "Password:"
+ msgstr "Contraseña:"
+ 
+-#: session/bin/big-wm-lock:172 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:196 session/lockscreen/big-wm-lockscreen.c:208
+ msgid "Type your password"
+ msgstr "Escriba la contraseña"
+ 
+-#: session/bin/big-wm-lock:173 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:197 session/lockscreen/big-wm-lockscreen.c:210
+ msgid "Unlock"
+ msgstr "Desbloquear"
+ 
+-#: session/bin/big-wm-lock:174 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:198 session/lockscreen/big-wm-lockscreen.c:210
+ msgid "Date"
+ msgstr "Fecha"
+ 
++#: session/bin/big-wm-media:73
++msgid "Muted"
++msgstr "Silenciado"
++
++#: session/bin/big-wm-media:100
++msgid "Install wireplumber or libpulse to use the volume keys."
++msgstr "Instale wireplumber o libpulse para usar las teclas de volumen."
++
++#: session/bin/big-wm-media:178 session/bin/big-wm-media:184
++#: session/bin/big-wm-media:196 session/bin/big-wm-media:220
++#: session/bin/big-wm-media:225
++msgid "Brightness"
++msgstr "Brillo"
++
++#: session/bin/big-wm-media:184
++msgid "Install brightnessctl to adjust the brightness of this screen."
++msgstr "Instale brightnessctl para ajustar el brillo de esta pantalla."
++
++#: session/bin/big-wm-media:196
++msgid "This screen does not accept brightness adjustment."
++msgstr "Esta pantalla no admite el ajuste de brillo."
++
++#: session/bin/big-wm-media:220
++msgid "Install ddcutil to adjust the brightness of an external monitor."
++msgstr "Instale ddcutil para ajustar el brillo de un monitor externo."
++
++#: session/bin/big-wm-media:225
++msgid ""
++"This monitor does not accept brightness adjustment by the computer (DDC/CI). "
++"Use its own buttons."
++msgstr ""
++"Este monitor no admite el ajuste de brillo desde el ordenador (DDC/CI). Use "
++"sus propios botones."
++
+ #: session/bin/big-wm-screen-reader:43 session/bin/big-wm-screen-reader:52
+ #: session/bin/big-wm-screen-reader:62
+ msgid "Screen reader"
+@@ -2218,8 +2305,8 @@ msgstr ""
+ msgid "Start with the session"
+ msgstr ""
+ 
+-#: session/notifications/server.c:429 session/notifications/sni.c:170
+-#: session/notifications/sni.c:183 session/notifications/ui-center.c:688
++#: session/notifications/server.c:429 session/notifications/sni.c:179
++#: session/notifications/sni.c:193 session/notifications/ui-center.c:688
+ #: session/notifications/ui-center.c:820
+ msgid "Notifications"
+ msgstr "Notificaciones"
+diff --git a/po/pt_BR.po b/po/pt_BR.po
+index 75320a0..2add09a 100644
+--- a/po/pt_BR.po
++++ b/po/pt_BR.po
+@@ -5,7 +5,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: big-wm\n"
+ "Report-Msgid-Bugs-To: https://github.com/big-windowmaker/big-wm/issues\n"
+-"POT-Creation-Date: 2026-12-12 05:32-0300\n"
++"POT-Creation-Date: 2026-12-17 01:41-0300\n"
+ "PO-Revision-Date: 2026-11-09 06:30-0300\n"
+ "Last-Translator: Big WindowMaker <https://github.com/big-windowmaker>\n"
+ "Language-Team: Portuguese (Brazil)\n"
+@@ -330,7 +330,8 @@ msgstr "Bateria (visor LCD)"
+ msgid "Volume and microphone"
+ msgstr "Volume e microfone"
+ 
+-#: session/bin/big-wm-appmenu:149
++#: session/bin/big-wm-appmenu:149 session/bin/big-wm-media:73
++#: session/bin/big-wm-media:79 session/bin/big-wm-media:100
+ msgid "Volume"
+ msgstr "Volume"
+ 
+@@ -506,75 +507,75 @@ msgstr "Lembrar itens recentes"
+ msgid "Recent"
+ msgstr "Recentes"
+ 
+-#: session/bin/big-wm-clipboard:1234 session/bin/big-wm-clipboard:1241
++#: session/bin/big-wm-clipboard:1254 session/bin/big-wm-clipboard:1261
+ msgid "Text"
+ msgstr "Texto"
+ 
+-#: session/bin/big-wm-clipboard:1235
++#: session/bin/big-wm-clipboard:1255
+ msgid "Link"
+ msgstr "Link"
+ 
+-#: session/bin/big-wm-clipboard:1236 session/bin/big-wm-clipboard:1242
++#: session/bin/big-wm-clipboard:1256 session/bin/big-wm-clipboard:1262
+ msgid "Code"
+ msgstr "Código"
+ 
+-#: session/bin/big-wm-clipboard:1237
++#: session/bin/big-wm-clipboard:1257
+ msgid "Color"
+ msgstr "Cor"
+ 
+-#: session/bin/big-wm-clipboard:1238 session/bin/big-wm-clipboard:1242
++#: session/bin/big-wm-clipboard:1258 session/bin/big-wm-clipboard:1262
+ msgid "Files"
+ msgstr "Arquivos"
+ 
+-#: session/bin/big-wm-clipboard:1239 session/bin/big-wm-clipboard:1524
+-#: session/bin/big-wm-clipboard:1599 session/bin/big-wm-clipboard:1600
+-#: session/bin/big-wm-clipboard:2019
++#: session/bin/big-wm-clipboard:1259 session/bin/big-wm-clipboard:1544
++#: session/bin/big-wm-clipboard:1619 session/bin/big-wm-clipboard:1620
++#: session/bin/big-wm-clipboard:2039
+ msgid "Image"
+ msgstr "Imagem"
+ 
+-#: session/bin/big-wm-clipboard:1240 session/bin/big-wm-launcher:66
++#: session/bin/big-wm-clipboard:1260 session/bin/big-wm-launcher:66
+ msgid "All"
+ msgstr "Todos"
+ 
+-#: session/bin/big-wm-clipboard:1240
++#: session/bin/big-wm-clipboard:1260
+ msgid "Favorites"
+ msgstr "Favoritos"
+ 
+-#: session/bin/big-wm-clipboard:1240
++#: session/bin/big-wm-clipboard:1260
+ msgid "Pinned"
+ msgstr "Fixados"
+ 
+-#: session/bin/big-wm-clipboard:1241
++#: session/bin/big-wm-clipboard:1261
+ msgid "Links"
+ msgstr "Links"
+ 
+-#: session/bin/big-wm-clipboard:1241 session/bin/big-wm-dock-settings:283
++#: session/bin/big-wm-clipboard:1261 session/bin/big-wm-dock-settings:283
+ msgid "Images"
+ msgstr "Imagens"
+ 
+-#: session/bin/big-wm-clipboard:1242
++#: session/bin/big-wm-clipboard:1262
+ msgid "Colors"
+ msgstr "Cores"
+ 
+-#: session/bin/big-wm-clipboard:1256
++#: session/bin/big-wm-clipboard:1276
+ #, python-brace-format
+ msgid "Today {time}"
+ msgstr "Hoje {time}"
+ 
+-#: session/bin/big-wm-clipboard:1258
++#: session/bin/big-wm-clipboard:1278
+ #, python-brace-format
+ msgid "Yesterday {time}"
+ msgstr "Ontem {time}"
+ 
+-#: session/bin/big-wm-clipboard:1338
++#: session/bin/big-wm-clipboard:1358
+ msgid "Clipboard"
+ msgstr "Área de transferência"
+ 
+-#: session/bin/big-wm-clipboard:1362
++#: session/bin/big-wm-clipboard:1382
+ msgid "Copy history"
+ msgstr "Histórico de cópias"
+ 
+-#: session/bin/big-wm-clipboard:1369
++#: session/bin/big-wm-clipboard:1389
+ msgid ""
+ "Enter or a double-click copies the item. The right mouse button opens the "
+ "options: edit, view, favorites, pin, label and delete. Favorites and pinned "
+@@ -584,11 +585,11 @@ msgstr ""
+ "opções: editar, visualizar, favoritos, fixar, etiqueta e excluir. Os "
+ "favoritos e os fixados ficam quando o histórico é limpo."
+ 
+-#: session/bin/big-wm-clipboard:1378
++#: session/bin/big-wm-clipboard:1398
+ msgid "Private mode"
+ msgstr "Modo privado"
+ 
+-#: session/bin/big-wm-clipboard:1380
++#: session/bin/big-wm-clipboard:1400
+ msgid ""
+ "While on, nothing copied is recorded, until it is turned off or the session "
+ "ends (Ctrl+Shift+P)"
+@@ -596,79 +597,79 @@ msgstr ""
+ "Enquanto ligado, nada do que é copiado é gravado, até desligar ou a sessão "
+ "acabar (Ctrl+Shift+P)"
+ 
+-#: session/bin/big-wm-clipboard:1393
++#: session/bin/big-wm-clipboard:1413
+ msgid "Search the history"
+ msgstr "Buscar no histórico"
+ 
+-#: session/bin/big-wm-clipboard:1401
++#: session/bin/big-wm-clipboard:1421
+ msgid "Show only one kind of item"
+ msgstr "Mostrar só um tipo de item"
+ 
+-#: session/bin/big-wm-clipboard:1415
++#: session/bin/big-wm-clipboard:1435
+ msgid "Content"
+ msgstr "Conteúdo"
+ 
+-#: session/bin/big-wm-clipboard:1418
++#: session/bin/big-wm-clipboard:1438
+ msgid "Copied on"
+ msgstr "Copiado em"
+ 
+-#: session/bin/big-wm-clipboard:1444 session/notifications/ui-center.c:699
++#: session/bin/big-wm-clipboard:1464 session/notifications/ui-center.c:699
+ msgid "Clear"
+ msgstr "Limpar"
+ 
+-#: session/bin/big-wm-clipboard:1446
++#: session/bin/big-wm-clipboard:1466
+ msgid "Clear the history (keep favorites and pinned)"
+ msgstr "Limpar o histórico (manter os favoritos e os fixados)"
+ 
+-#: session/bin/big-wm-clipboard:1447
++#: session/bin/big-wm-clipboard:1467
+ msgid "Clear the history, favorites and pinned"
+ msgstr "Limpar o histórico, os favoritos e os fixados"
+ 
+-#: session/bin/big-wm-clipboard:1454
++#: session/bin/big-wm-clipboard:1474
+ msgid "Preferences..."
+ msgstr "Preferências..."
+ 
+-#: session/bin/big-wm-clipboard:1457 session/bin/big-wm-clipboard:1730
++#: session/bin/big-wm-clipboard:1477 session/bin/big-wm-clipboard:1750
+ #: session/bin/big-wm-doctor:611
+ msgid "Copy"
+ msgstr "Copiar"
+ 
+-#: session/bin/big-wm-clipboard:1460 session/bin/big-wm-clipboard:2011
+-#: session/bin/big-wm-clipboard:2064 session/bin/big-wm-doctor:612
++#: session/bin/big-wm-clipboard:1480 session/bin/big-wm-clipboard:2031
++#: session/bin/big-wm-clipboard:2084 session/bin/big-wm-doctor:612
+ #: session/bin/big-wm-lock-settings:238 session/mic-tray/big-wm-mic-tray.c:570
+ #: session/notifications/ui-center.c:703 session/notifications/ui-toast.c:211
+ msgid "Close"
+ msgstr "Fechar"
+ 
+-#: session/bin/big-wm-clipboard:1559
++#: session/bin/big-wm-clipboard:1579
+ msgctxt "item state"
+ msgid "Pinned"
+ msgstr "Fixado"
+ 
+-#: session/bin/big-wm-clipboard:1563
++#: session/bin/big-wm-clipboard:1583
+ #, python-brace-format
+ msgid "{n} file"
+ msgid_plural "{n} files"
+ msgstr[0] "{n} arquivo"
+ msgstr[1] "{n} arquivos"
+ 
+-#: session/bin/big-wm-clipboard:1569
++#: session/bin/big-wm-clipboard:1589
+ msgid "formatted"
+ msgstr "formatado"
+ 
+-#: session/bin/big-wm-clipboard:1616
++#: session/bin/big-wm-clipboard:1636
+ msgid "Nothing found."
+ msgstr "Nada encontrado."
+ 
+-#: session/bin/big-wm-clipboard:1618
++#: session/bin/big-wm-clipboard:1638
+ msgid "Private mode: nothing copied is recorded."
+ msgstr "Modo privado: nada do que é copiado é gravado."
+ 
+-#: session/bin/big-wm-clipboard:1620
++#: session/bin/big-wm-clipboard:1640
+ msgid "Recording is off (Preferences)."
+ msgstr "A gravação está desligada (Preferências)."
+ 
+-#: session/bin/big-wm-clipboard:1622
++#: session/bin/big-wm-clipboard:1642
+ msgid ""
+ "The history is empty.\n"
+ "What you copy shows up here."
+@@ -676,252 +677,252 @@ msgstr ""
+ "O histórico está vazio.\n"
+ "O que for copiado aparece aqui."
+ 
+-#: session/bin/big-wm-clipboard:1634
++#: session/bin/big-wm-clipboard:1654
+ msgid "saved on disk"
+ msgstr "salvo no disco"
+ 
+-#: session/bin/big-wm-clipboard:1634
++#: session/bin/big-wm-clipboard:1654
+ msgid "this session only"
+ msgstr "só nesta sessão"
+ 
+-#: session/bin/big-wm-clipboard:1635
++#: session/bin/big-wm-clipboard:1655
+ #, python-brace-format
+ msgid "{n} item"
+ msgid_plural "{n} items"
+ msgstr[0] "{n} item"
+ msgstr[1] "{n} itens"
+ 
+-#: session/bin/big-wm-clipboard:1637
++#: session/bin/big-wm-clipboard:1657
+ #, python-brace-format
+ msgid "{n} shown"
+ msgid_plural "{n} shown"
+ msgstr[0] "{n} mostrado"
+ msgstr[1] "{n} mostrados"
+ 
+-#: session/bin/big-wm-clipboard:1638
++#: session/bin/big-wm-clipboard:1658
+ #, python-brace-format
+ msgid "{n} favorite"
+ msgid_plural "{n} favorites"
+ msgstr[0] "{n} favorito"
+ msgstr[1] "{n} favoritos"
+ 
+-#: session/bin/big-wm-clipboard:1639
++#: session/bin/big-wm-clipboard:1659
+ #, python-brace-format
+ msgid "{n} pinned"
+ msgid_plural "{n} pinned"
+ msgstr[0] "{n} fixado"
+ msgstr[1] "{n} fixados"
+ 
+-#: session/bin/big-wm-clipboard:1642
++#: session/bin/big-wm-clipboard:1662
+ msgid "private mode: nothing is recorded"
+ msgstr "modo privado: nada é gravado"
+ 
+-#: session/bin/big-wm-clipboard:1644
++#: session/bin/big-wm-clipboard:1664
+ msgid "recording off"
+ msgstr "gravação desligada"
+ 
+-#: session/bin/big-wm-clipboard:1646
++#: session/bin/big-wm-clipboard:1666
+ msgid "on X11 the wmcliphist dockapp records what is copied: it is not running"
+ msgstr ""
+ "no X11, o dockapp wmcliphist grava o que é copiado: ele não está em execução"
+ 
+-#: session/bin/big-wm-clipboard:1732
++#: session/bin/big-wm-clipboard:1752
+ msgid "Paste"
+ msgstr "Colar"
+ 
+-#: session/bin/big-wm-clipboard:1734
++#: session/bin/big-wm-clipboard:1754
+ msgid "Copy as plain text"
+ msgstr "Copiar como texto simples"
+ 
+-#: session/bin/big-wm-clipboard:1737
++#: session/bin/big-wm-clipboard:1757
+ msgid "Edit..."
+ msgstr "Editar..."
+ 
+-#: session/bin/big-wm-clipboard:1738
++#: session/bin/big-wm-clipboard:1758
+ msgid "View..."
+ msgstr "Visualizar..."
+ 
+-#: session/bin/big-wm-clipboard:1740
++#: session/bin/big-wm-clipboard:1760
+ msgid "Open link"
+ msgstr "Abrir o link"
+ 
+-#: session/bin/big-wm-clipboard:1743
++#: session/bin/big-wm-clipboard:1763
+ msgid "Open file"
+ msgstr "Abrir o arquivo"
+ 
+-#: session/bin/big-wm-clipboard:1744 session/bin/big-wm-screenshot:152
++#: session/bin/big-wm-clipboard:1764 session/bin/big-wm-screenshot:152
+ msgid "Open folder"
+ msgstr "Abrir a pasta"
+ 
+-#: session/bin/big-wm-clipboard:1746
++#: session/bin/big-wm-clipboard:1766
+ msgid "Save image as..."
+ msgstr "Salvar imagem como..."
+ 
+-#: session/bin/big-wm-clipboard:1748
++#: session/bin/big-wm-clipboard:1768
+ msgid "QR code..."
+ msgstr "Código QR..."
+ 
+-#: session/bin/big-wm-clipboard:1751
++#: session/bin/big-wm-clipboard:1771
+ msgid "Remove from favorites"
+ msgstr "Remover dos favoritos"
+ 
+-#: session/bin/big-wm-clipboard:1753
++#: session/bin/big-wm-clipboard:1773
+ msgid "Add to favorites"
+ msgstr "Adicionar aos favoritos"
+ 
+-#: session/bin/big-wm-clipboard:1755
++#: session/bin/big-wm-clipboard:1775
+ msgid "Unpin"
+ msgstr "Desafixar"
+ 
+-#: session/bin/big-wm-clipboard:1757
++#: session/bin/big-wm-clipboard:1777
+ msgid "Pin to the top"
+ msgstr "Fixar no topo"
+ 
+-#: session/bin/big-wm-clipboard:1758
++#: session/bin/big-wm-clipboard:1778
+ msgid "Label..."
+ msgstr "Etiqueta..."
+ 
+-#: session/bin/big-wm-clipboard:1760 session/bin/big-wm-clipboard:2090
++#: session/bin/big-wm-clipboard:1780 session/bin/big-wm-clipboard:2110
+ msgid "Delete"
+ msgstr "Excluir"
+ 
+-#: session/bin/big-wm-clipboard:1789
++#: session/bin/big-wm-clipboard:1810
+ msgid "Not copied: the item is no longer in the history."
+ msgstr "Não copiado: o item não está mais no histórico."
+ 
+-#: session/bin/big-wm-clipboard:1794
++#: session/bin/big-wm-clipboard:1814
+ msgid "Could not copy: install wl-clipboard (Wayland) or xsel (X11)."
+ msgstr ""
+ "Não foi possível copiar: instale o wl-clipboard (Wayland) ou o xsel (X11)."
+ 
+-#: session/bin/big-wm-clipboard:1898
++#: session/bin/big-wm-clipboard:1918
+ #, python-brace-format
+ msgid "Could not open: {error}"
+ msgstr "Não foi possível abrir: {error}"
+ 
+-#: session/bin/big-wm-clipboard:1940
++#: session/bin/big-wm-clipboard:1960
+ msgid "Edit item"
+ msgstr "Editar item"
+ 
+-#: session/bin/big-wm-clipboard:1940 session/bin/big-wm-clipboard:2071
+-#: session/bin/big-wm-clipboard:2089 session/bin/big-wm-clipboard:2111
++#: session/bin/big-wm-clipboard:1960 session/bin/big-wm-clipboard:2091
++#: session/bin/big-wm-clipboard:2109 session/bin/big-wm-clipboard:2131
+ #: session/bin/big-wm-dock-settings:281 session/bin/big-wm-exit:63
+ #: session/bin/big-wm-launcher:76 session/lockscreen/big-wm-lockscreen.c:209
+ msgid "Cancel"
+ msgstr "Cancelar"
+ 
+-#: session/bin/big-wm-clipboard:1941
++#: session/bin/big-wm-clipboard:1961
+ msgid "Save as new"
+ msgstr "Salvar como novo"
+ 
+-#: session/bin/big-wm-clipboard:1941 session/bin/big-wm-clipboard:2072
+-#: session/bin/big-wm-clipboard:2112
++#: session/bin/big-wm-clipboard:1961 session/bin/big-wm-clipboard:2092
++#: session/bin/big-wm-clipboard:2132
+ msgid "Save"
+ msgstr "Salvar"
+ 
+-#: session/bin/big-wm-clipboard:1947 session/notifications/ui-center.c:723
++#: session/bin/big-wm-clipboard:1967 session/notifications/ui-center.c:723
+ msgid "Undo"
+ msgstr "Desfazer"
+ 
+-#: session/bin/big-wm-clipboard:1948
++#: session/bin/big-wm-clipboard:1968
+ msgid "Redo"
+ msgstr "Refazer"
+ 
+-#: session/bin/big-wm-clipboard:1950
++#: session/bin/big-wm-clipboard:1970
+ msgid "Select all"
+ msgstr "Selecionar tudo"
+ 
+-#: session/bin/big-wm-clipboard:1997
++#: session/bin/big-wm-clipboard:2017
+ msgid ""
+ "Not saved: the text is larger than the space for the history (Preferences)."
+ msgstr "Não salvo: o texto é maior que o espaço do histórico (Preferências)."
+ 
+-#: session/bin/big-wm-clipboard:2003
++#: session/bin/big-wm-clipboard:2023
+ msgid "Not saved: the history is unavailable or no longer has this item."
+ msgstr "Não salvo: o histórico está indisponível ou não tem mais este item."
+ 
+-#: session/bin/big-wm-clipboard:2011
++#: session/bin/big-wm-clipboard:2031
+ msgid "View item"
+ msgstr "Visualizar item"
+ 
+-#: session/bin/big-wm-clipboard:2038
++#: session/bin/big-wm-clipboard:2058
+ msgid "Save image as"
+ msgstr "Salvar imagem como"
+ 
+-#: session/bin/big-wm-clipboard:2041
++#: session/bin/big-wm-clipboard:2061
+ msgid "image"
+ msgstr "imagem"
+ 
+-#: session/bin/big-wm-clipboard:2050
++#: session/bin/big-wm-clipboard:2070
+ #, python-brace-format
+ msgid "Could not save: {error}"
+ msgstr "Não foi possível salvar: {error}"
+ 
+-#: session/bin/big-wm-clipboard:2062
++#: session/bin/big-wm-clipboard:2082
+ msgid "Could not make a QR code of this item (too long?)."
+ msgstr "Não foi possível fazer o código QR deste item (longo demais?)."
+ 
+-#: session/bin/big-wm-clipboard:2064
++#: session/bin/big-wm-clipboard:2084
+ msgid "QR code"
+ msgstr "Código QR"
+ 
+-#: session/bin/big-wm-clipboard:2071
++#: session/bin/big-wm-clipboard:2091
+ msgid "Label"
+ msgstr "Etiqueta"
+ 
+-#: session/bin/big-wm-clipboard:2073
++#: session/bin/big-wm-clipboard:2093
+ msgid "A short name to find the item in the search:"
+ msgstr "Um nome curto para achar o item na busca:"
+ 
+-#: session/bin/big-wm-clipboard:2084
++#: session/bin/big-wm-clipboard:2104
+ msgid "Delete the whole history? Favorites and pinned items stay."
+ msgstr "Excluir todo o histórico? Os favoritos e os fixados ficam."
+ 
+-#: session/bin/big-wm-clipboard:2086
++#: session/bin/big-wm-clipboard:2106
+ msgid "Delete the whole history, all favorites and pinned items?"
+ msgstr "Excluir todo o histórico, todos os favoritos e os fixados?"
+ 
+-#: session/bin/big-wm-clipboard:2105 session/bin/big-wm-clipboard:2156
++#: session/bin/big-wm-clipboard:2125 session/bin/big-wm-clipboard:2176
+ msgid "Could not change the private mode."
+ msgstr "Não foi possível mudar o modo privado."
+ 
+-#: session/bin/big-wm-clipboard:2111
++#: session/bin/big-wm-clipboard:2131
+ msgid "Clipboard preferences"
+ msgstr "Preferências da área de transferência"
+ 
+-#: session/bin/big-wm-clipboard:2113
++#: session/bin/big-wm-clipboard:2133
+ msgid "Record what is copied"
+ msgstr "Gravar o que é copiado"
+ 
+-#: session/bin/big-wm-clipboard:2115
++#: session/bin/big-wm-clipboard:2135
+ msgid "Private mode until the session ends"
+ msgstr "Modo privado até a sessão acabar"
+ 
+-#: session/bin/big-wm-clipboard:2119
++#: session/bin/big-wm-clipboard:2139
+ msgid "Keep the history after restarting the computer"
+ msgstr "Manter o histórico depois de reiniciar o computador"
+ 
+-#: session/bin/big-wm-clipboard:2124
++#: session/bin/big-wm-clipboard:2144
+ msgid "Items in the history:"
+ msgstr "Itens no histórico:"
+ 
+-#: session/bin/big-wm-clipboard:2125
++#: session/bin/big-wm-clipboard:2145
+ msgid "Delete items older than (days, 0 = never):"
+ msgstr "Excluir itens com mais de (dias, 0 = nunca):"
+ 
+-#: session/bin/big-wm-clipboard:2126
++#: session/bin/big-wm-clipboard:2146
+ msgid "Do not record texts larger than (KiB):"
+ msgstr "Não gravar textos maiores que (KiB):"
+ 
+-#: session/bin/big-wm-clipboard:2127
++#: session/bin/big-wm-clipboard:2147
+ msgid "Do not record images larger than (MiB):"
+ msgstr "Não gravar imagens maiores que (MiB):"
+ 
+-#: session/bin/big-wm-clipboard:2128
++#: session/bin/big-wm-clipboard:2148
+ msgid "Space for the history (MiB):"
+ msgstr "Espaço do histórico (MiB):"
+ 
+-#: session/bin/big-wm-clipboard:2135
++#: session/bin/big-wm-clipboard:2155
+ msgid ""
+ "Passwords copied from managers that mark them (such as KeePassXC) are not "
+ "recorded. Other passwords copied as plain text cannot be recognized: use the "
+@@ -1056,6 +1057,55 @@ msgstr ""
+ "A impressão continua funcionando sem ele; para configurar uma impressora há "
+ "também Configurações de impressão."
+ 
++#: session/bin/big-wm-keyboard:434
++msgid "The installed wlmaker does not have these keys yet: update the package."
++msgstr "O wlmaker instalado ainda não tem estas teclas: atualize o pacote."
++
++#: session/bin/big-wm-keyboard:481
++msgid "not connected"
++msgstr "não conectado"
++
++#: session/bin/big-wm-keyboard:484
++msgid "Moon key: locks the screen"
++msgstr "Tecla da lua: bloqueia a tela"
++
++#: session/bin/big-wm-keyboard:486
++msgid ""
++"Moon key: NOT PROTECTED, it may turn the computer off. Reconnect the "
++"keyboard or restart."
++msgstr ""
++"Tecla da lua: SEM PROTEÇÃO, pode desligar o computador. Reconecte o teclado "
++"ou reinicie."
++
++#: session/bin/big-wm-keyboard:488
++msgid "has the special keys"
++msgstr "tem as teclas especiais"
++
++#: session/bin/big-wm-keyboard:489
++msgid "does not have the special keys (update the package)"
++msgstr "não tem as teclas especiais (atualize o pacote)"
++
++#: session/bin/big-wm-keyboard:492
++msgid "special keys in your profile"
++msgstr "teclas especiais no seu perfil"
++
++#: session/bin/big-wm-keyboard:493
++msgid "no special keys in your profile"
++msgstr "sem as teclas especiais no seu perfil"
++
++#: session/bin/big-wm-keyboard:495 session/bin/big-wm-doctor:543
++#: session/bin/big-wm-doctor:546 session/bin/big-wm-doctor:550
++msgid "none"
++msgstr "nenhum"
++
++#: session/bin/big-wm-keyboard:496
++msgid "from Big WindowMaker (acute accent and c make ç)"
++msgstr "do Big WindowMaker (acento agudo e c fazem ç)"
++
++#: session/bin/big-wm-keyboard:497
++msgid "yours, not changed"
++msgstr "seu, não foi mexido"
++
+ #: session/bin/big-wm-kill:49
+ msgid "Force quit"
+ msgstr "Forçar o fechamento"
+@@ -1446,11 +1496,6 @@ msgstr ""
+ msgid "Crashes (7 days)"
+ msgstr "Travamentos (7 dias)"
+ 
+-#: session/bin/big-wm-doctor:543 session/bin/big-wm-doctor:546
+-#: session/bin/big-wm-doctor:550
+-msgid "none"
+-msgstr "nenhum"
+-
+ #: session/bin/big-wm-doctor:545
+ msgid "Failed services"
+ msgstr "Serviços com falha"
+@@ -2045,26 +2090,68 @@ msgstr "As sombras, a transparência e a ampliação da tela voltaram."
+ msgid "Only in the X11 session: in Wayland the compositor is wlmaker itself."
+ msgstr "Só na sessão X11: no Wayland o compositor é o próprio wlmaker."
+ 
+-#: session/bin/big-wm-lock:170 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:133
++msgid "The screen was not locked"
++msgstr "A tela não foi bloqueada"
++
++#: session/bin/big-wm-lock:134
++msgid "The lock screen could not start. Your session is still open."
++msgstr "A tela de bloqueio não abriu. Sua sessão continua aberta."
++
++#: session/bin/big-wm-lock:194 session/lockscreen/big-wm-lockscreen.c:208
+ msgid "Session locked"
+ msgstr "Sessão bloqueada"
+ 
+-#: session/bin/big-wm-lock:171 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:195 session/lockscreen/big-wm-lockscreen.c:208
+ msgid "Password:"
+ msgstr "Senha:"
+ 
+-#: session/bin/big-wm-lock:172 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:196 session/lockscreen/big-wm-lockscreen.c:208
+ msgid "Type your password"
+ msgstr "Digite a senha"
+ 
+-#: session/bin/big-wm-lock:173 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:197 session/lockscreen/big-wm-lockscreen.c:210
+ msgid "Unlock"
+ msgstr "Desbloquear"
+ 
+-#: session/bin/big-wm-lock:174 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:198 session/lockscreen/big-wm-lockscreen.c:210
+ msgid "Date"
+ msgstr "Data"
+ 
++#: session/bin/big-wm-media:73
++msgid "Muted"
++msgstr "Mudo"
++
++#: session/bin/big-wm-media:100
++msgid "Install wireplumber or libpulse to use the volume keys."
++msgstr "Instale o wireplumber ou o libpulse para usar as teclas de volume."
++
++#: session/bin/big-wm-media:178 session/bin/big-wm-media:184
++#: session/bin/big-wm-media:196 session/bin/big-wm-media:220
++#: session/bin/big-wm-media:225
++msgid "Brightness"
++msgstr "Brilho"
++
++#: session/bin/big-wm-media:184
++msgid "Install brightnessctl to adjust the brightness of this screen."
++msgstr "Instale o brightnessctl para ajustar o brilho desta tela."
++
++#: session/bin/big-wm-media:196
++msgid "This screen does not accept brightness adjustment."
++msgstr "Esta tela não aceita ajuste de brilho."
++
++#: session/bin/big-wm-media:220
++msgid "Install ddcutil to adjust the brightness of an external monitor."
++msgstr "Instale o ddcutil para ajustar o brilho de um monitor externo."
++
++#: session/bin/big-wm-media:225
++msgid ""
++"This monitor does not accept brightness adjustment by the computer (DDC/CI). "
++"Use its own buttons."
++msgstr ""
++"Este monitor não aceita ajuste de brilho pelo computador (DDC/CI). Use os "
++"botões dele."
++
+ #: session/bin/big-wm-screen-reader:43 session/bin/big-wm-screen-reader:52
+ #: session/bin/big-wm-screen-reader:62
+ msgid "Screen reader"
+@@ -2326,8 +2413,8 @@ msgstr "Abrir configurações..."
+ msgid "Start with the session"
+ msgstr "Iniciar com a sessão"
+ 
+-#: session/notifications/server.c:429 session/notifications/sni.c:170
+-#: session/notifications/sni.c:183 session/notifications/ui-center.c:688
++#: session/notifications/server.c:429 session/notifications/sni.c:179
++#: session/notifications/sni.c:193 session/notifications/ui-center.c:688
+ #: session/notifications/ui-center.c:820
+ msgid "Notifications"
+ msgstr "Notificações"
+diff --git a/session/bin/big-wm-app-key b/session/bin/big-wm-app-key
+new file mode 100755
+index 0000000..c8985ee
+--- /dev/null
++++ b/session/bin/big-wm-app-key
+@@ -0,0 +1,163 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# Teclas de função por aplicativo na sessão X11 (Copiar, Colar, Desfazer,
++# Ajuda... do Sun Type 6 e de outros teclados): digita na janela em foco o
++# atalho que o aplicativo dela usa. O Window Maker chama ao soltar a tecla
++# (CommandKeys em ~/GNUstep/Defaults/WindowMaker). Na sessão Wayland quem faz
++# isso é o próprio wlmaker (ação AppKey), com as mesmas regras:
++#
++#   ~/.config/big-wm/app-keys.conf e /usr/share/big-wm/app-keys.conf
++#
++#   big-wm-app-key TECLA                   Help, Stop, Again, Props, Undo,
++#                                          Copy, Open, Paste, Find ou Cut
++#   big-wm-app-key --show TECLA [CLASSE]   só mostra o que faria (sem CLASSE:
++#                                          sem janela em foco)
++
++shopt -s nocasematch
++
++sections=() names=() values=()
++
++load() {
++	local line section=
++	[ -r "$1" ] || return 0
++	while IFS= read -r line || [ -n "$line" ]; do
++		line=${line#"${line%%[![:space:]]*}"}
++		line=${line%"${line##*[![:space:]]}"}
++		case $line in
++		'' | '#'* | ';'*) ;;
++		'['*']') section=${line:1:-1} ;;
++		*=*)
++			sections+=("$section")
++			names+=("${line%%[[:space:]=]*}")
++			line=${line#*=}
++			# Como no wlmaker (inih): "; " depois de um espaço é comentário.
++			line=${line%%[[:space:]];*}
++			line=${line%"${line##*[![:space:]]}"}
++			values+=("${line#"${line%%[![:space:]]*}"}")
++			;;
++		esac
++	done <"$1"
++}
++
++# Primeiro valor de um nome numa seção: o arquivo do usuário vem antes.
++value() {
++	local i
++	for i in "${!names[@]}"; do
++		if [[ ${sections[i]} == "$1" && ${names[i]} == "$2" ]]; then
++			REPLY=${values[i]}
++			return 0
++		fi
++	done
++	return 1
++}
++
++matches() {
++	local pattern patterns
++	IFS=, read -ra patterns <<<"$1"
++	for pattern in "${patterns[@]}"; do
++		pattern=${pattern#"${pattern%%[![:space:]]*}"}
++		pattern=${pattern%"${pattern##*[![:space:]]}"}
++		# shellcheck disable=SC2053 # o * do padrão vale qualquer texto
++		[ -n "$pattern" ] && [[ $2 == $pattern ]] && return 0
++	done
++	return 1
++}
++
++# Se algum "match" da seção $1, de qualquer arquivo, combina com a classe $2:
++# a seção do usuário com o nome de uma do sistema soma padrões aos dela.
++section_matches() {
++	local i
++	for i in "${!names[@]}"; do
++		[[ ${sections[i]} == "$1" && ${names[i]} == match ]] &&
++			matches "${values[i]}" "$2" && return 0
++	done
++	return 1
++}
++
++# Regra da tecla $1 para a classe $2 (sem $2: a área de trabalho), em REPLY.
++lookup() {
++	local i
++	if [ $# -lt 2 ]; then
++		value desktop "$1"
++		return
++	fi
++	for i in "${!names[@]}"; do
++		if [[ ${names[i]} != "$1" ]]; then
++			[[ ${names[i]} == all ]] || continue
++			value "${sections[i]}" "$1" && continue
++		fi
++		if section_matches "${sections[i]}" "$2"; then
++			REPLY=${values[i]}
++			return 0
++		fi
++	done
++	value default "$1"
++}
++
++# Keysym de cada tecla, para entregá-la como ela é (native).
++keysym() {
++	case $1 in
++	Copy | Open | Paste | Cut) REPLY=XF86$1 ;;
++	Again) REPLY=Redo ;;
++	Stop) REPLY=Cancel ;;
++	Props) REPLY=SunProps ;;
++	*) REPLY=$1 ;;
++	esac
++}
++
++show=0
++if [ "${1:-}" = --show ]; then
++	show=1
++	shift
++fi
++case "${1:-}" in
++Help | Stop | Again | Props | Undo | Copy | Open | Paste | Find | Cut) key=$1 ;;
++*)
++	echo "uso: ${0##*/} [--show] Help|Stop|Again|Props|Undo|Copy|Open|Paste|Find|Cut" >&2
++	exit 2
++	;;
++esac
++
++load "${XDG_CONFIG_HOME:-$HOME/.config}/big-wm/app-keys.conf"
++load "${BIG_WM_DATADIR:-/usr/share/big-wm}/app-keys.conf"
++
++if [ "$show" = 1 ]; then
++	lookup "$key" "${@:2:1}" || REPLY=
++	printf '%s\n' "$REPLY"
++	exit 0
++fi
++
++if ! command -v xdotool >/dev/null; then
++	logger -t big-wm-app-key -- "sem o xdotool: a tecla $key não faz nada no X11"
++	exit 1
++fi
++if window=$(xdotool getactivewindow 2>/dev/null); then
++	class=$(xdotool getwindowclassname "$window" 2>/dev/null)
++	lookup "$key" "$class" || exit 0
++else
++	lookup "$key" || exit 0
++fi
++
++case $REPLY in
++none) ;;
++native)
++	# Para a janela, não pelo teclado: o Window Maker pegaria de novo. Sem
++	# janela em foco não há a quem entregar.
++	[ -n "${window:-}" ] || exit 0
++	keysym "$key"
++	exec xdotool key --window "$window" "$REPLY"
++	;;
++exec:*)
++	REPLY=${REPLY#*:}
++	exec /bin/sh -c "${REPLY#"${REPLY%%[![:space:]]*}"}"
++	;;
++*)
++	combo=${REPLY,,}
++	combo=${combo//logo+/super+}
++	# xdotool: letras minúsculas, as outras teclas como no XKB.
++	last=${REPLY##*+}
++	[ ${#last} -gt 1 ] && combo=${combo%"${last,,}"}$last
++	exec xdotool key "$combo"
++	;;
++esac
+diff --git a/session/bin/big-wm-firstrun b/session/bin/big-wm-firstrun
+index c6cde18..509dd8f 100755
+--- a/session/bin/big-wm-firstrun
++++ b/session/bin/big-wm-firstrun
+@@ -1420,6 +1420,7 @@ setup_x11() {
+ 		x11-polkit-noappicon "Pedido de senha (polkit)"
+ 	migrate_frames_x11 "$defaults/WMWindowAttributes"
+ 	migrate_hot_corner "$defaults/WindowMaker"
++	setup_special_keys x11
+ 	# Sem autostart/exitscript padrão: os serviços da sessão vêm do XDG
+ 	# autostart (systemd --user) e, sem esses arquivos, o Window Maker nem
+ 	# chama system() na partida (o que gerava um erro intermitente).
+@@ -1820,6 +1821,21 @@ setup_wprefs_defaults() {
+ 	mkdir -p "$gnustep/Library/WindowMaker"
+ }
+ 
++# Sun Type 6 e teclas multimídia num perfil que já existia (uma vez por
++# conta; big-wm-keyboard undo desfaz) e a cedilha do ~/.XCompose.
++setup_special_keys() {
++	command -v big-wm-keyboard >/dev/null && big-wm-keyboard migrate "$1" 2>/dev/null
++	return 0
++}
++
++# Agudo e c: ç em português, ć nos idiomas que o usam.
++acute_cedilla() {
++	case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
++	pt*) echo Chromium ;;
++	*) echo Never ;;
++	esac
++}
++
+ setup_wayland() {
+ 	local dst=$config_home/wlmaker
+ 	[ "$reset" = 1 ] && backup "$dst"
+@@ -1865,11 +1881,15 @@ setup_wayland() {
+ 			-e "s|@XKB_VARIANT@|$XKB_VARIANT|" \
+ 			-e "s|@XKB_MODEL@|$XKB_MODEL|" \
+ 			-e "s|@XKB_OPTIONS@|$XKB_OPTIONS|" \
++			-e "s|@ACUTE_CEDILLA@|$(acute_cedilla)|" \
+ 			"$datadir/wlmaker/Config.plist.in" >"$dst/Config.plist"
+ 		wlmaker_has_zoom || sed -i '/= Zoom\(In\|Out\|Reset\);/d' "$dst/Config.plist"
+ 		wlmaker_has_force_close ||
+ 			sed -i 's#"Ctrl+Alt+Escape" = ForceCloseSelect;#"Ctrl+Alt+Escape" = (ShellExecute, "big-wm-kill");#' "$dst/Config.plist"
+ 	fi
++	# Depois de criar o Config.plist: num wlmaker sem as teclas especiais,
++	# elas saem (ele não abriria com uma ação que não conhece).
++	setup_special_keys wayland
+ }
+ 
+ case "${1:-}" in
+diff --git a/session/bin/big-wm-keyboard b/session/bin/big-wm-keyboard
+new file mode 100755
+index 0000000..c1497a0
+--- /dev/null
++++ b/session/bin/big-wm-keyboard
+@@ -0,0 +1,518 @@
++#!/usr/bin/python3
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# Teclas especiais do teclado (Sun Type 6 USB e teclados multimídia) no
++# perfil do usuário das duas sessões.
++#
++#   big-wm-keyboard status            teclado, proteção da lua e perfil
++#   big-wm-keyboard apply             põe o perfil (as duas sessões)
++#   big-wm-keyboard undo              tira só o que o apply pôs
++#   big-wm-keyboard reload            relê as regras e os atalhos
++#   big-wm-keyboard migrate x11|wayland   o big-wm-firstrun chama no login:
++#                                     uma vez por conta
++#
++# De onde vem cada coisa: os atalhos, do Config.plist.in (wlmaker) e do
++# WindowMaker (CommandKeys) padrão do Big WindowMaker. Só entram teclas que
++# o usuário não usa; as de volume e brilho só são trocadas se ainda forem as
++# do padrão anterior. Cada arquivo mudado ganha antes uma cópia (*.bak-data).
++
++import contextlib
++import fcntl
++import gettext
++import os
++import re
++import shutil
++import subprocess
++import sys
++import tempfile
++import time
++from importlib.machinery import SourceFileLoader
++from importlib.util import module_from_spec, spec_from_loader
++
++sys.dont_write_bytecode = True
++_loader = SourceFileLoader(
++    "big_wm_plist", os.path.join(os.environ.get("BIGWM_LIBDIR", "/usr/lib/big-wm"), "big-wm-plist"))
++plist = module_from_spec(spec_from_loader("big_wm_plist", _loader))
++_loader.exec_module(plist)
++
++# Textos: catálogo "big-wm" (po/ na raiz do big-wm), msgids em inglês. Como
++# na glibc, o LANGUAGE não vale no locale C. BIGWM_LOCALEDIR: catálogos
++# compilados fora de /usr/share/locale (testes).
++_LOCALE = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "C"
++_TRANSLATION = gettext.translation("big-wm", os.environ.get("BIGWM_LOCALEDIR"), fallback=True,
++                                   languages=["C"] if _LOCALE.split(".")[0] in ("C", "POSIX") else None)
++_ = _TRANSLATION.gettext
++
++PROG = "big-wm-keyboard"
++HOME = os.path.expanduser("~")
++CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
++DATADIR = os.environ.get("BIG_WM_DATADIR", "/usr/share/big-wm")
++GNUSTEP = os.environ.get("WMAKER_USER_ROOT") or os.path.join(HOME, "GNUstep")
++WLMAKER = os.path.join(CONFIG_HOME, "wlmaker", "Config.plist")
++WMAKER = os.path.join(GNUSTEP, "Defaults", "WindowMaker")
++WMAKER_MENU = os.path.join(GNUSTEP, "Defaults", "WMRootMenu")
++MARKS = os.path.join(CONFIG_HOME, "big-wm", "migrations")
++XCOMPOSE = os.path.join(HOME, ".XCompose")
++SYSFS = os.environ.get("BIGWM_INPUT_DIR", "/sys/class/input")
++
++# Teclas do Config.plist.in que são deste perfil.
++WLMAKER_KEYS = (
++    "Help", "Cancel", "Redo", "SunProps", "Undo", "SunFront", "XF86Copy", "XF86Open", "XF86Paste",
++    "Find", "XF86Cut", "XF86ScreenSaver", "Shift+XF86ScreenSaver",
++    "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute",
++    "Shift+XF86AudioRaiseVolume", "Shift+XF86AudioLowerVolume", "Shift+XF86AudioMute",
++    "XF86MonBrightnessUp", "XF86MonBrightnessDown")
++# O padrão anterior de cada uma, que dá lugar ao novo (e volta no undo).
++WLMAKER_OLD = {
++    "XF86MonBrightnessDown": "brightnessctl set 5%-",
++    "XF86MonBrightnessUp": "brightnessctl set +5%",
++    "XF86AudioRaiseVolume": "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+",
++    "XF86AudioLowerVolume": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-",
++    "XF86AudioMute": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
++}
++COMMENT = "// Teclas do Sun Type 6 e multimídia (big-wm-keyboard undo desfaz)."
++
++XCOMPOSE_MARK = "# Gerado pelo Big WindowMaker (big-wm-keyboard undo apaga)."
++XCOMPOSE_TEXT = XCOMPOSE_MARK + """
++# Acento agudo e c fazem a cedilha, também pela tecla Compose. Vale para os
++# programas GTK, Qt e X11 desta conta. Acrescente as suas sequências e apague
++# a primeira linha para o arquivo passar a ser só seu.
++include "%L"
++<dead_acute> <c> : "ç" ccedilla
++<dead_acute> <C> : "Ç" Ccedilla
++<Multi_key> <dead_acute> <c> : "ç" ccedilla
++<Multi_key> <dead_acute> <C> : "Ç" Ccedilla
++<Multi_key> <apostrophe> <c> : "ç" ccedilla
++<Multi_key> <apostrophe> <C> : "Ç" Ccedilla
++"""
++
++
++def log(msg):
++    print(f"{PROG}: {msg}", file=sys.stderr)
++    if shutil.which("logger"):
++        subprocess.run(["logger", "-t", PROG, "--", msg], check=False, stderr=subprocess.DEVNULL)
++
++
++def read(path):
++    try:
++        with open(path, encoding="utf-8", errors="surrogateescape") as f:
++            return f.read()
++    except OSError:
++        return None
++
++
++def write(path, text, backup=True):
++    """Grava num temporário e troca de uma vez; um link continua link."""
++    path = os.path.realpath(path)
++    os.makedirs(os.path.dirname(path), exist_ok=True)
++    mode = 0o644
++    if os.path.exists(path):
++        mode = os.stat(path).st_mode & 0o7777
++        if backup:
++            base = f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
++            copy, n = base, 1
++            while os.path.exists(copy):
++                copy, n = f"{base}-{n}", n + 1
++            shutil.copy2(path, copy)
++    fd, tmp = tempfile.mkstemp(prefix=f".{os.path.basename(path)}-", dir=os.path.dirname(path))
++    try:
++        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as f:
++            f.write(text)
++            f.flush()
++            os.fsync(f.fileno())
++        os.chmod(tmp, mode)
++        os.replace(tmp, path)
++    except BaseException:
++        with contextlib.suppress(OSError):
++            os.unlink(tmp)
++        raise
++
++
++# == Edição de um plist sem perder o resto do texto ==========================
++
++def canon(key):
++    """"Shift+Logo+a" -> forma comparável (ordem e maiúsculas não contam)."""
++    parts = [p.strip().lower() for p in key.split("+")]
++    return "+".join(sorted(parts[:-1]) + parts[-1:])
++
++
++def entries(node):
++    return {canon(e.key.value): e for e in node.entries} if node and node.kind == "dict" else {}
++
++
++def child(node, name):
++    """Último valor da chave, como o leitor do wlmaker e o da WINGs."""
++    found = None
++    for e in node.entries:
++        if e.key.value == name:
++            found = e.value
++    return found
++
++
++class Text:
++    """Um plist e as trocas pedidas, aplicadas do fim para o começo."""
++
++    def __init__(self, text, dialect):
++        self.text, self.dialect, self.edits = text, dialect, []
++        self.root = plist.parse_node(text, dialect, comments=dialect == "wlmaker")
++        if self.root is None or self.root.kind != "dict":
++            raise plist.PlistError("não é um dicionário")
++
++    def replace(self, node, new):
++        self.edits.append((node.start, node.end, new))
++
++    def append(self, node, lines):
++        """Linhas novas no fim de um dicionário, antes da }. No fim: quem
++        mostra o atalho de uma ação (o welcome) pega o primeiro, que fica
++        sendo o de sempre."""
++        at = node.end - 1
++        last = node.entries[-1] if node.entries else None
++        if last and not self.text[:last.end].endswith(";"):
++            self.edits.append((last.end, last.end, ";"))
++        bol = self.text.rfind("\n", 0, at) + 1
++        block = "".join(f"{line}\n" for line in lines)
++        if self.text[bol:at].strip():  # } na mesma linha da última entrada
++            self.edits.append((at, at, f"\n{block}"))
++        else:
++            self.edits.append((bol, bol, block))
++
++    def delete(self, entry):
++        """A entrada com a linha dela, quando não há mais nada na linha."""
++        start, end = entry.start, entry.end
++        bol = self.text.rfind("\n", 0, start) + 1
++        eol = self.text.find("\n", end)
++        eol = len(self.text) if eol < 0 else eol
++        if not self.text[bol:start].strip() and not self.text[end:eol].strip():
++            start, end = bol, min(eol + 1, len(self.text))
++        self.edits.append((start, end, ""))
++
++    def result(self):
++        text = self.text
++        for start, end, new in sorted(self.edits, reverse=True):
++            text = text[:start] + new + text[end:]
++        plist.parse_node(text, self.dialect, comments=self.dialect == "wlmaker")  # continua válido
++        return text
++
++    def source(self, node):
++        return self.text[node.start:node.end]
++
++
++def open_plist(path, dialect):
++    text = read(path)
++    if text is None:
++        return None
++    try:
++        return Text(text, dialect)
++    except plist.PlistError as e:
++        log(f"{path}: {e}; nada foi mudado")
++        return None
++
++
++def keys_text(source, node, width):
++    return [f"{width}{source.source(e.key)} = {source.source(e.value)};" for e in node.entries]
++
++
++# == wlmaker =================================================================
++
++def wlmaker_supports():
++    """O wlmaker instalado conhece a ação AppKey? Um anterior recusa a
++    configuração inteira quando encontra uma ação que não conhece."""
++    binary = os.environ.get("BIGWM_WLMAKER") or shutil.which("wlmaker")
++    try:
++        with open(binary, "rb") as f:
++            return b"AppKey" in f.read()
++    except (OSError, TypeError):
++        return False
++
++
++def portuguese():
++    for name in ("LC_ALL", "LC_CTYPE", "LANG"):
++        if os.environ.get(name):
++            return os.environ[name][:2] == "pt"
++    return False
++
++
++def wlmaker_template():
++    """Teclas e Devices do Config.plist.in: {canônico: (chave, valor)}, texto."""
++    doc = open_plist(os.path.join(DATADIR, "wlmaker", "Config.plist.in"), "wlmaker")
++    if doc is None:
++        return None, None, {}
++    wanted = {canon(k) for k in WLMAKER_KEYS}
++    bindings = {k: e for k, e in entries(child(doc.root, "KeyBindings")).items() if k in wanted}
++    return doc, child(child(doc.root, "Keyboard"), "Devices"), bindings
++
++
++def old_value(key):
++    for name, command in WLMAKER_OLD.items():
++        if canon(name) == key:
++            return ["ShellExecute", command]
++    return None
++
++
++def apply_wlmaker():
++    doc = open_plist(WLMAKER, "wlmaker")
++    template, devices, wanted = wlmaker_template()
++    if doc is None or template is None:
++        return False
++    bindings, keyboard = child(doc.root, "KeyBindings"), child(doc.root, "Keyboard")
++    if bindings is not None and bindings.kind == "dict":
++        mine, new = entries(bindings), []
++        for key, entry in wanted.items():
++            value = template.source(entry.value)
++            if key not in mine:
++                new.append(f"        {template.source(entry.key)} = {value};")
++            elif plist.to_py(mine[key].value) == old_value(key):
++                doc.replace(mine[key].value, value)
++        if new:
++            doc.append(bindings, [f"        {COMMENT}", *new])
++    if keyboard is not None and keyboard.kind == "dict":
++        new = []
++        if child(keyboard, "Devices") is None:
++            new += [f"        {COMMENT}", f"        Devices = {template.source(devices)};"]
++        if child(keyboard, "AcuteCedilla") is None and portuguese():
++            new += ["        // Agudo e c fazem ç nos programas do Chromium, que ignoram o ~/.XCompose.",
++                    "        AcuteCedilla = Chromium;"]
++        if new:
++            doc.append(keyboard, new)
++    if not doc.edits:
++        return False
++    write(WLMAKER, doc.result())
++    log(f"teclas especiais do teclado em {WLMAKER}")
++    return True
++
++
++def undo_wlmaker():
++    doc = open_plist(WLMAKER, "wlmaker")
++    template, devices, wanted = wlmaker_template()
++    if doc is None or template is None:
++        return False
++    bindings, keyboard = child(doc.root, "KeyBindings"), child(doc.root, "Keyboard")
++    for key, entry in entries(bindings).items():
++        if key not in wanted or plist.to_py(entry.value) != plist.to_py(wanted[key].value):
++            continue
++        old = old_value(key)
++        if old:
++            doc.replace(entry.value, f'({old[0]}, "{old[1]}")')
++        else:
++            doc.delete(entry)
++    for entry in keyboard.entries if keyboard is not None and keyboard.kind == "dict" else ():
++        if entry.key.value == "Devices" and plist.to_py(entry.value) == plist.to_py(devices) or \
++                entry.key.value == "AcuteCedilla" and plist.to_py(entry.value) == "Chromium":
++            doc.delete(entry)
++    if not doc.edits:
++        return False
++    text = re.sub(rf"^[ \t]*(?:{re.escape(COMMENT)}|// Agudo e c fazem ç .*)\n", "", doc.result(), flags=re.M)
++    write(WLMAKER, text)
++    log(f"teclas especiais retiradas de {WLMAKER}")
++    return True
++
++
++# == Window Maker ============================================================
++
++def wmaker_template():
++    doc = open_plist(os.path.join(DATADIR, "GNUstep", "Defaults", "WindowMaker"), "wings")
++    return doc, child(doc.root, "CommandKeys") if doc else None
++
++
++def apply_wmaker():
++    doc = open_plist(WMAKER, "wings")
++    template, wanted = wmaker_template()
++    if doc is None or wanted is None:
++        return False
++    # Uma tecla que já é atalho do menu raiz ou do Window Maker fica com ele.
++    menu = read(WMAKER_MENU) or ""
++
++    def used(key):
++        key = re.escape(key)
++        return re.search(rf'(?i)SHORTCUT,\s*"?{key}"?\s*,', menu) or \
++            re.search(rf'(?i)=\s*"?{key}"?\s*;', doc.text)
++
++    current = child(doc.root, "CommandKeys")
++    mine = entries(current)
++    new = [f"    {template.source(e.key)} = {template.source(e.value)};" for k, e in entries(wanted).items()
++           if k not in mine and not used(e.key.value)]
++    if not new:
++        return False
++    if current is None:
++        doc.append(doc.root, ["  CommandKeys = {", *new, "  };"])
++    elif current.kind == "dict":
++        doc.append(current, new)
++    else:
++        return False
++    write(WMAKER, doc.result())
++    log(f"teclas especiais do teclado em {WMAKER}")
++    return True
++
++
++def undo_wmaker():
++    doc = open_plist(WMAKER, "wings")
++    _template, wanted = wmaker_template()
++    if doc is None or wanted is None:
++        return False
++    ours = {k: plist.to_py(e.value) for k, e in entries(wanted).items()}
++    for parent in doc.root.entries:
++        if parent.key.value != "CommandKeys" or parent.value.kind != "dict":
++            continue
++        remove = [e for e in parent.value.entries if ours.get(canon(e.key.value)) == plist.to_py(e.value)]
++        if len(remove) == len(parent.value.entries):
++            doc.delete(parent)
++        else:
++            for e in remove:
++                doc.delete(e)
++    if not doc.edits:
++        return False
++    write(WMAKER, doc.result())
++    log(f"teclas especiais retiradas de {WMAKER}")
++    return True
++
++
++# == ~/.XCompose =============================================================
++
++def apply_xcompose():
++    """A cedilha nos programas que leem o ~/.XCompose; o do usuário fica."""
++    if os.path.lexists(XCOMPOSE) or os.environ.get("XCOMPOSEFILE") or not portuguese():
++        return False
++    write(XCOMPOSE, XCOMPOSE_TEXT)
++    log(f"acento agudo e c fazem a cedilha: {XCOMPOSE}")
++    return True
++
++
++def undo_xcompose():
++    text = read(XCOMPOSE)
++    if text is None or not text.startswith(XCOMPOSE_MARK) or os.path.islink(XCOMPOSE):
++        return False
++    if text != XCOMPOSE_TEXT:
++        log(f"{XCOMPOSE} foi editado: fica como está")
++        return False
++    os.unlink(XCOMPOSE)
++    return True
++
++
++# == Comandos ================================================================
++
++def mark(session):
++    return os.path.join(MARKS, f"special-keys-{session}")
++
++
++def set_mark(session, text="applied\n"):
++    os.makedirs(MARKS, exist_ok=True)
++    write(mark(session), text, backup=False)
++
++
++@contextlib.contextmanager
++def lock():
++    """Um de cada vez: dois logins seguidos não se atropelam."""
++    os.makedirs(os.path.join(CONFIG_HOME, "big-wm"), exist_ok=True)
++    with open(os.path.join(CONFIG_HOME, "big-wm", ".keyboard.lock"), "w", encoding="utf-8") as f:
++        fcntl.flock(f, fcntl.LOCK_EX)
++        yield
++
++
++def migrate(session, force=False):
++    if session == "x11":
++        if force or not os.path.exists(mark("x11")):
++            apply_wmaker()
++            set_mark("x11")
++    elif not wlmaker_supports():
++        # Só as ações que este wlmaker não conhece fariam a sessão não abrir.
++        # Sem a marca, o perfil volta sozinho com um wlmaker que as tenha.
++        if "AppKey" in (read(WLMAKER) or "") and undo_wlmaker():
++            with contextlib.suppress(OSError):
++                os.unlink(mark("wayland"))
++    elif os.path.exists(WLMAKER) and (force or not os.path.exists(mark("wayland"))):
++        apply_wlmaker()
++        set_mark("wayland")
++    if force or not os.path.exists(mark("compose")):
++        apply_xcompose()
++        set_mark("compose")
++
++
++def apply():
++    migrate("x11", force=True)
++    migrate("wayland", force=True)
++    if not wlmaker_supports():
++        print(_("The installed wlmaker does not have these keys yet: update the package."))
++    reload()
++
++
++def undo():
++    undo_wmaker()
++    undo_wlmaker()
++    undo_xcompose()
++    # A marca fica: o próximo login não põe de novo.
++    for session in ("x11", "wayland", "compose"):
++        set_mark(session, "undone\n")
++    reload()
++
++
++def reload():
++    """O Window Maker relê sozinho; o wlmaker, com um pedido."""
++    if os.environ.get("WAYLAND_DISPLAY") and shutil.which("big-wm-wprefs-sync"):
++        subprocess.run(["big-wm-wprefs-sync", "--reload"], check=False)
++
++
++def sun_keyboards():
++    """Os eventN do Sun Type 6 USB (0430:0005)."""
++    found = []
++    with contextlib.suppress(OSError):
++        for name in sorted(os.listdir(SYSFS)):
++            ident = os.path.join(SYSFS, name, "device", "id")
++            if name.startswith("event") and \
++                    (read(os.path.join(ident, "vendor")) or "").strip() == "0430" and \
++                    (read(os.path.join(ident, "product")) or "").strip() == "0005":
++                found.append(name)
++    return found
++
++
++def moon_key(event):
++    """O que o kernel entrega na tecla da lua: "coffee" (protegida) ou outra
++    coisa. Lê as propriedades que o udev aplicou, não a tecla."""
++    try:
++        out = subprocess.run(["udevadm", "info", "-q", "property", "-n", f"/dev/input/{event}"],
++                             check=False, capture_output=True, text=True, timeout=5).stdout
++    except (OSError, subprocess.SubprocessError):
++        return None
++    m = re.search(r"^KEYBOARD_KEY_70066=(.*)$", out, re.M)
++    return m.group(1) if m else None
++
++
++def status():
++    suns = sun_keyboards()
++    print("Sun Type 6 USB:", ", ".join(suns) if suns else _("not connected"))
++    for event in suns:
++        if moon_key(event) == "coffee":
++            print(_("Moon key: locks the screen"))
++        else:
++            print(_("Moon key: NOT PROTECTED, it may turn the computer off. "
++                    "Reconnect the keyboard or restart."))
++    print("wlmaker:", _("has the special keys") if wlmaker_supports() else
++          _("does not have the special keys (update the package)"))
++    for session, path, word in (("Wayland", WLMAKER, "AppKey"), ("X11", WMAKER, "CommandKeys")):
++        applied = word in (read(path) or "")
++        print(f"{session}:", _("special keys in your profile") if applied else
++              _("no special keys in your profile"))
++    text = read(XCOMPOSE)
++    print("~/.XCompose:", _("none") if text is None else
++          _("from Big WindowMaker (acute accent and c make ç)") if text.startswith(XCOMPOSE_MARK) else
++          _("yours, not changed"))
++
++
++def main(args):
++    if args in (["migrate", "x11"], ["migrate", "wayland"]):
++        with lock():
++            migrate(args[1])
++    elif args in (["apply"], ["undo"]):
++        with lock():
++            apply() if args == ["apply"] else undo()
++    elif args == ["reload"]:
++        reload()
++    elif args in ([], ["status"]):
++        status()
++    else:
++        print(f"uso: {PROG} [status] | apply | undo | reload | migrate x11|wayland", file=sys.stderr)
++        return 2
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv[1:]))
+diff --git a/session/bin/big-wm-lock b/session/bin/big-wm-lock
+index 8264c0b..edb87c0 100755
+--- a/session/bin/big-wm-lock
++++ b/session/bin/big-wm-lock
+@@ -91,15 +91,37 @@ fi
+ # tempo). Vale a tela desta sessão: um bloqueio de outra sessão do mesmo
+ # usuário (X11 num terminal, Wayland noutro) não conta.
+ already_locked() {
+-	local p var
++	local p var env
+ 	if [ "$wayland" = 1 ]; then var=WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-}; else var=DISPLAY=${DISPLAY:-}; fi
+ 	for p in $(pgrep -u "$EUID" -x 'xsecurelock|gtklock|i3lock|swaylock'); do
+-		tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | grep -qxF -- "$var" && return 0
++		env=$(tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null)
++		grep -qxF -- "$var" <<<"$env" || continue
++		# No Wayland o nome só identifica a sessão junto com o diretório dele.
++		[ "$wayland" = 1 ] && [ -n "${XDG_RUNTIME_DIR:-}" ] &&
++			! grep -qxF -- "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" <<<"$env" && continue
++		return 0
+ 	done
+ 	return 1
+ }
+ already_locked && exit 0
+ 
++# Duas chamadas quase juntas (a tecla de bloquear e o Super+L, a inatividade
++# e a suspensão) ainda não se veem no already_locked e abririam duas telas de
++# bloqueio: a segunda espera a primeira bloquear e sai. O descritor é fechado
++# antes de abrir o programa de bloqueio (release_turn), que não o herda.
++# Sem a trava, o descritor é o /dev/null: o "{turn}>&-" dos programas de
++# bloqueio precisa de um número, senão o bash nem os executa.
++if [ -n "${XDG_RUNTIME_DIR:-}" ] && { exec {turn}>"$XDG_RUNTIME_DIR/big-wm-lock.turn"; } 2>/dev/null; then
++	if ! flock -n "$turn"; then
++		flock -w 8 "$turn"
++		sleep 0.2 # o programa de bloqueio da primeira chamada aparece
++		already_locked && exit 0
++	fi
++else
++	exec {turn}</dev/null
++fi
++release_turn() { exec {turn}>&-; }
++
+ color=000000
+ lockdir=
+ image=
+@@ -111,6 +133,16 @@ cleanup() {
+ 	[ -n "$lockdir" ] && rm -f -- "$lockdir/background.png" "$lockdir/layout.ui" "$lockdir/locked"
+ }
+ 
++# O bloqueio não subiu: o usuário não pode sair de perto achando que sim.
++lock_failed() {
++	already_locked && return 0
++	logger -t big-wm-lock -p user.err -- "a tela NÃO foi bloqueada ($1)"
++	notify-send -u critical -a "Big WindowMaker" -i dialog-error \
++		"$(_t "The screen was not locked")" \
++		"$(_t "The lock screen could not start. Your session is still open.")" 2>/dev/null
++	return 1
++}
++
+ lockscreen=$(command -v big-wm-lockscreen)
+ helpers=/usr/lib/xsecurelock
+ datadir=${BIG_WM_DATADIR:-/usr/share/big-wm}
+@@ -207,7 +239,7 @@ if [ "$wayland" = 1 ]; then
+ 		lock_opt ShowClock && args+=(--time-format "%H:%M") || args+=(--time-format "")
+ 		lock_opt ShowDate && args+=(--date-format "%a, %x") || args+=(--date-format "")
+ 		rm -f -- "$lockdir/locked"
+-		gtklock "${args[@]}" &
++		gtklock "${args[@]}" {turn}>&- &
+ 		pid=$!
+ 		# Volta só com a tela bloqueada (o swayidle -w espera por isso
+ 		# antes de deixar suspender).
+@@ -229,9 +261,10 @@ if [ "$wayland" = 1 ]; then
+ 	fi
+ 	# -f: volta assim que a tela está bloqueada (o swayidle -w espera por isso).
+ 	# O swaylock lê a imagem antes de bloquear: o arquivo já pode sair.
+-	swaylock "${args[@]}"
++	swaylock "${args[@]}" {turn}>&-
+ 	status=$?
+ 	cleanup
++	[ "$status" = 0 ] || lock_failed "swaylock: $status"
+ 	exit "$status"
+ fi
+ 
+@@ -243,6 +276,15 @@ if command -v xsecurelock >/dev/null && [ -x "$helpers/auth_big_wm" ] && [ -x "$
+ 	# assim que bloqueia. O módulo de autenticação vai com o caminho
+ 	# completo: só o nome não passa na conferência do xsecurelock, que
+ 	# então usaria o auth_x11 dele.
++	# Com a tela bloqueada, as teclas de volume e brilho continuam valendo.
++	release_turn
++	if command -v big-wm-media >/dev/null; then
++		export XSECURELOCK_KEY_XF86AudioMute_COMMAND="big-wm-media mute" \
++			XSECURELOCK_KEY_XF86AudioRaiseVolume_COMMAND="big-wm-media volume up" \
++			XSECURELOCK_KEY_XF86AudioLowerVolume_COMMAND="big-wm-media volume down" \
++			XSECURELOCK_KEY_XF86MonBrightnessUp_COMMAND="big-wm-media brightness up" \
++			XSECURELOCK_KEY_XF86MonBrightnessDown_COMMAND="big-wm-media brightness down"
++	fi
+ 	BIG_WM_LOCK_BACKGROUND=$image \
+ 		XSECURELOCK_AUTH=$helpers/auth_big_wm XSECURELOCK_SAVER=saver_big_wm \
+ 		XSECURELOCK_DISCARD_FIRST_KEYPRESS=0 XSECURELOCK_AUTH_TIMEOUT=60 \
+@@ -251,6 +293,7 @@ if command -v xsecurelock >/dev/null && [ -x "$helpers/auth_big_wm" ] && [ -x "$
+ 		xsecurelock
+ 	status=$?
+ 	cleanup
++	[ "$status" = 0 ] || lock_failed "xsecurelock: $status"
+ 	exit "$status"
+ fi
+ 
+@@ -260,6 +303,7 @@ if make_background; then
+ 	args+=(-i "$image")
+ fi
+ 
++release_turn
+ if [[ -e /dev/fd/${XSS_SLEEP_LOCK_FD:--1} ]]; then
+ 	# O i3lock não pode herdar a trava de suspensão: ao fechar a nossa
+ 	# (a única cópia), o logind sabe que já pode suspender.
+@@ -270,8 +314,10 @@ if [[ -e /dev/fd/${XSS_SLEEP_LOCK_FD:--1} ]]; then
+ 	mapfile -t pids < <(pgrep -u "$EUID" -x i3lock)
+ 	[ "${#pids[@]}" -gt 0 ] && waitpid -e "${pids[@]}"
+ else
+-	trap 'kill %% 2>/dev/null' TERM INT
++	# Morto pelo TERM (fim da sessão), o i3lock não é uma falha a avisar.
++	stopped=
++	trap 'stopped=1; kill %% 2>/dev/null' TERM INT
+ 	i3lock -n "${args[@]}" &
+-	wait
++	wait $! || [ -n "$stopped" ] || lock_failed "i3lock"
+ fi
+ cleanup
+diff --git a/session/bin/big-wm-media b/session/bin/big-wm-media
+new file mode 100755
+index 0000000..955df40
+--- /dev/null
++++ b/session/bin/big-wm-media
+@@ -0,0 +1,272 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# Teclas de volume e brilho das duas sessões, com o valor confirmado num
++# único aviso discreto, que se atualiza no lugar.
++#
++#   big-wm-media volume up|down       5%, no máximo 100%; não mexe no mudo
++#   big-wm-media mute                 liga/desliga o mudo da saída padrão (o
++#                                     microfone não muda)
++#   big-wm-media brightness up|down   5%, do monitor em foco: brightnessctl
++#                                     no painel do notebook, ddcutil (DDC/CI)
++#                                     no monitor externo
++#
++# O DDC/CI leva uma fração de segundo por passo: com a tecla segurada, as
++# chamadas seguintes só deixam o passo na fila de quem já está ajustando.
++# Sem suporte, avisa uma vez por sessão e monitor.
++
++step=5
++
++# Textos: catálogo "big-wm" (po/ na raiz do big-wm), msgids em inglês.
++_t() {
++	if command -v gettext >/dev/null; then
++		TEXTDOMAIN=big-wm TEXTDOMAINDIR=${BIGWM_LOCALEDIR:-/usr/share/locale} gettext "$1"
++	else
++		printf '%s' "$1"
++	fi
++}
++
++state=${XDG_RUNTIME_DIR:-/tmp/big-wm-$UID}/big-wm-media
++(umask 077 && mkdir -p "$state") 2>/dev/null
++# Os dois níveis são do usuário: em /tmp, o de cima pode ter sido criado por
++# outro.
++[ -O "$state" ] && [ -O "${state%/*}" ] && [ ! -L "$state" ] && [ ! -L "${state%/*}" ] || {
++	echo "${0##*/}: sem um diretório próprio em XDG_RUNTIME_DIR" >&2
++	exit 1
++}
++
++# osd ÍCONE TÍTULO VALOR [TEXTO]: o mesmo balão a cada vez, fora do histórico.
++osd() {
++	local icon=$1 title=$2 value=$3 text=${4:-} bar='' id
++	while [ ${#bar} -lt 10 ]; do
++		[ $((${#bar} * 10 + 5)) -le "$value" ] && bar+=▮ || bar+=▯
++	done
++	id=$(cat "$state/osd" 2>/dev/null)
++	[[ $id =~ ^[0-9]+$ ]] || id=0
++	timeout 3 notify-send -p -e -r "$id" -t 1500 -a "Big WindowMaker" -i "$icon" \
++		-h "int:value:$value" -h string:x-canonical-private-synchronous:big-wm-media \
++		"$title" "$bar  ${text:-$value%}" >"$state/osd.new" 2>/dev/null &&
++		mv -f "$state/osd.new" "$state/osd"
++}
++
++# Uma vez por sessão: warn_once MARCA TÍTULO TEXTO
++warn_once() {
++	[ -e "$state/warned-$1" ] && return
++	: >"$state/warned-$1"
++	logger -t big-wm-media -- "$2: $3"
++	timeout 3 notify-send -a "Big WindowMaker" -i dialog-information "$2" "$3" 2>/dev/null
++}
++
++show_volume() {
++	local line value muted=0 icon
++	if [ "$audio" = wpctl ]; then
++		line=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null) || return
++		[[ $line =~ ([0-9]+)[.,]([0-9][0-9]) ]] || return
++		value=$((10#${BASH_REMATCH[1]}${BASH_REMATCH[2]}))
++		[[ $line == *MUTED* ]] && muted=1
++	else
++		line=$(LC_ALL=C pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null) || return
++		[[ $line =~ ([0-9]+)% ]] || return
++		value=${BASH_REMATCH[1]}
++		[[ $(LC_ALL=C pactl get-sink-mute @DEFAULT_SINK@) == *yes ]] && muted=1
++	fi
++	[ "$value" -gt 100 ] && value=100
++	if [ "$muted" = 1 ]; then
++		osd audio-volume-muted "$(_t "Volume")" "$value" "$(_t "Muted") ($value%)"
++		return
++	fi
++	icon="audio-volume-high"
++	[ "$value" -lt 67 ] && icon="audio-volume-medium"
++	[ "$value" -lt 34 ] && icon="audio-volume-low"
++	osd "$icon" "$(_t "Volume")" "$value"
++}
++
++volume() {
++	audio=
++	for audio in wpctl pactl ''; do command -v "${audio:-true}" >/dev/null && break; done
++	exec {lock}>"$state/volume.lock"
++	flock -w 2 "$lock" || exit 0
++	case $audio:$1 in
++	wpctl:up) wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ "$step%+" ;;
++	wpctl:down) wpctl set-volume @DEFAULT_AUDIO_SINK@ "$step%-" ;;
++	wpctl:mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
++	pactl:up)
++		# O pactl não tem limite: o passo para em 100%.
++		local now
++		now=$(LC_ALL=C pactl get-sink-volume @DEFAULT_SINK@ | sed -n 's/.* \([0-9]*\)%.*/\1/p;q')
++		# Sem ler o volume, nada muda (não pula para 100%).
++		[[ $now =~ ^[0-9]+$ ]] || return
++		[ "$now" -gt $((100 - step)) ] && now=100 || now=$((now + step))
++		pactl set-sink-volume @DEFAULT_SINK@ "$now%"
++		;;
++	pactl:down) pactl set-sink-volume @DEFAULT_SINK@ "-$step%" ;;
++	pactl:mute) pactl set-sink-mute @DEFAULT_SINK@ toggle ;;
++	*) warn_once audio "$(_t "Volume")" "$(_t "Install wireplumber or libpulse to use the volume keys.")" ;;
++	esac 2>/dev/null
++	[ -n "$audio" ] && show_volume
++}
++
++drm=${BIGWM_DRM_DIR:-/sys/class/drm}
++
++# Monitores ligados, um conector por linha (eDP-1, HDMI-A-1...).
++connected() {
++	local dir
++	for dir in "$drm"/card*-*; do
++		[ "$(cat "$dir/status" 2>/dev/null)" = connected ] || continue
++		dir=${dir##*/}
++		echo "${dir#card*-}"
++	done
++}
++
++# Conector do monitor da janela em foco; com um monitor só, é ele.
++focused_output() {
++	local outputs line
++	mapfile -t outputs < <(connected)
++	if [ ${#outputs[@]} -le 1 ]; then
++		echo "${outputs[0]}"
++		return
++	fi
++	if [ "${XDG_SESSION_TYPE:-}" = wayland ]; then
++		line=$(timeout 2 wmake-zones status --json 2>/dev/null | python3 -I -c '
++import json, sys
++for output in json.load(sys.stdin)["outputs"]:
++    for workspace in output["workspaces"]:
++        windows = workspace["windows"] + [w for c in workspace.get("columns", []) for w in c["windows"]]
++        if workspace["shown"] and any(w["focused"] for w in windows):
++            print(output["name"])
++            sys.exit()' 2>/dev/null)
++	else
++		# Centro da janela em foco; sem janela, o ponteiro.
++		local X Y WIDTH=0 HEIGHT=0 name x y w h
++		eval "$(xdotool getactivewindow getwindowgeometry --shell 2>/dev/null |
++			grep -E '^(X|Y|WIDTH|HEIGHT)=-?[0-9]+$')"
++		[ -n "${X:-}" ] || eval "$(xdotool getmouselocation --shell 2>/dev/null | grep -E '^(X|Y)=-?[0-9]+$')"
++		while read -r _ name w h x y; do
++			[ $((X + WIDTH / 2)) -ge "$x" ] && [ $((X + WIDTH / 2)) -lt $((x + w)) ] &&
++				[ $((Y + HEIGHT / 2)) -ge "$y" ] && [ $((Y + HEIGHT / 2)) -lt $((y + h)) ] && line=$name && break
++		done < <(xrandr --listactivemonitors 2>/dev/null |
++			sed -n 's/^ *\([0-9]*\): .* \([0-9]*\)\/[0-9]*x\([0-9]*\)\/[0-9]*+\([0-9]*\)+\([0-9]*\)  *\(.*\)$/\1 \6 \2 \3 \4 \5/p')
++	fi
++	# O nome do Xorg pode não ser o do kernel (HDMI-1 e HDMI-A-1).
++	local output
++	for output in "${outputs[@]}"; do
++		if [ "$output" = "$line" ] || [ "${output/HDMI-A/HDMI}" = "$line" ]; then
++			echo "$output"
++			return
++		fi
++	done
++	echo "${outputs[0]}"
++}
++
++# Barramento i2c do conector: o "ddc" do kernel ou o i2c-N dentro dele.
++bus_of() {
++	local dir path
++	for dir in "$drm"/card*-"$1"; do
++		path=$(readlink -f "$dir/ddc" 2>/dev/null)
++		[[ ${path##*/} =~ ^i2c-([0-9]+)$ ]] && echo "${BASH_REMATCH[1]}" && return
++		for path in "$dir"/i2c-[0-9]*; do
++			[ -e "$path" ] && echo "${path##*-}" && return
++		done
++	done
++}
++
++# Soma da fila de passos (+1/-1 por linha), esvaziando-a.
++take_steps() {
++	local n sum=0
++	mv "$state/brightness.queue" "$state/brightness.taken" 2>/dev/null || return 1
++	while read -r n; do sum=$((sum + n)); done <"$state/brightness.taken"
++	REPLY=$sum
++}
++
++show_brightness() {
++	osd display-brightness "$(_t "Brightness")" "$1"
++}
++
++set_panel() {
++	local line
++	if ! command -v brightnessctl >/dev/null; then
++		warn_once panel "$(_t "Brightness")" "$(_t "Install brightnessctl to adjust the brightness of this screen.")"
++		return
++	fi
++	# No mínimo 1%: 0% apaga alguns painéis.
++	if [ "$1" -gt 0 ]; then
++		line=$(brightnessctl -m -c backlight set "+$(($1 * step))%" 2>/dev/null)
++	else
++		line=$(brightnessctl -m -c backlight -n1% set "$((-$1 * step))%-" 2>/dev/null)
++	fi
++	if [[ $line =~ ,([0-9]+)% ]]; then
++		show_brightness "${BASH_REMATCH[1]}"
++	else
++		warn_once panel "$(_t "Brightness")" "$(_t "This screen does not accept brightness adjustment.")"
++	fi
++}
++
++# Brilho (VCP 10) pelo DDC/CI: "VCP 10 C atual máximo". Sem as verificações
++# iniciais do ddcutil, que num monitor VGA real levavam 8 s por chamada.
++ddc() {
++	timeout 5 ddcutil --bus "$bus" --skip-ddc-checks "$@" 2>/dev/null
++}
++
++read_monitor() {
++	local line
++	for _ in 1 2; do
++		line=$(ddc --brief getvcp 10)
++		[[ $line =~ VCP\ 10\ C\ ([0-9]+)\ ([0-9]+) ]] && [ "${BASH_REMATCH[2]}" -gt 0 ] || continue
++		now=${BASH_REMATCH[1]} max=${BASH_REMATCH[2]}
++		return 0
++	done
++	return 1
++}
++
++set_monitor() {
++	local output=$1 steps=$2 bus now max value
++	if ! command -v ddcutil >/dev/null; then
++		warn_once ddcutil "$(_t "Brightness")" "$(_t "Install ddcutil to adjust the brightness of an external monitor.")"
++		return
++	fi
++	bus=$(bus_of "$output")
++	if [ -z "$bus" ] || ! read_monitor; then
++		warn_once "monitor-$output" "$(_t "Brightness")" "$(_t "This monitor does not accept brightness adjustment by the computer (DDC/CI). Use its own buttons.")"
++		return
++	fi
++	value=$((now + (steps * step * max + (steps > 0 ? 50 : -50)) / 100))
++	[ "$value" -lt 0 ] && value=0
++	[ "$value" -gt "$max" ] && value=$max
++	# Alguns monitores perdem uma gravação de vez em quando: grava até ler o
++	# valor de volta. O mostrado é sempre o que o monitor diz ter.
++	for _ in 1 2 3; do
++		[ "$value" = "$now" ] && break
++		ddc setvcp 10 "$value" >/dev/null
++		read_monitor || return
++	done
++	show_brightness $(((now * 100 + max / 2) / max))
++}
++
++brightness() {
++	local output steps
++	[ "$1" = up ] && steps=+1 || steps=-1
++	echo "$steps" >>"$state/brightness.queue"
++	exec {lock}>"$state/brightness.lock"
++	# Quem já está ajustando leva este passo; se ele acabou de sair, é aqui.
++	while [ -s "$state/brightness.queue" ] && flock -n "$lock"; do
++		output=$(focused_output)
++		while take_steps; do
++			[ "$REPLY" = 0 ] && continue
++			case $output in
++			eDP* | LVDS* | DSI*) set_panel "$REPLY" ;;
++			*) set_monitor "$output" "$REPLY" ;;
++			esac
++		done
++		flock -u "$lock"
++	done
++}
++
++case "${1:-}:${2:-}" in
++volume:up | volume:down) volume "$2" ;;
++mute:) volume mute ;;
++brightness:up | brightness:down) brightness "$2" ;;
++*)
++	echo "uso: ${0##*/} volume up|down | mute | brightness up|down" >&2
++	exit 2
++	;;
++esac
+diff --git a/session/bin/big-wm-open b/session/bin/big-wm-open
+index bab0d33..ffbca5c 100755
+--- a/session/bin/big-wm-open
++++ b/session/bin/big-wm-open
+@@ -6,7 +6,7 @@
+ # e pelos menus das duas sessões.
+ #
+ #   big-wm-open browser | files | terminal | apps | run | music | clipboard |
+-#               taskmanager
++#               taskmanager | preferences
+ 
+ # Modo claro/escuro escolhido depois do login (big-wm-theme): o aplicativo
+ # aberto daqui já sai com o tema GTK do modo atual.
+@@ -88,6 +88,14 @@ taskmanager)
+ 	fi
+ 	exec big-wm-terminal -e top
+ 	;;
++preferences)
++	# Tecla Props na área de trabalho: as preferências do Window Maker, que
++	# valem para as duas sessões; sem o WPrefs, Configurações > Monitores.
++	for app in WPrefs big-wm-display-resolution; do
++		command -v "$app" >/dev/null && exec "$app"
++	done
++	exit 1
++	;;
+ music)
+ 	# Player de música padrão (wmusic -c): o aplicativo de audio/mpeg.
+ 	desktop=$(xdg-mime query default audio/mpeg 2>/dev/null)
+@@ -98,7 +106,7 @@ music)
+ 	exit 1
+ 	;;
+ *)
+-	echo "uso: ${0##*/} browser|files|terminal|apps|run|music|clipboard|taskmanager" >&2
++	echo "uso: ${0##*/} browser|files|terminal|apps|run|music|clipboard|taskmanager|preferences" >&2
+ 	exit 2
+ 	;;
+ esac
+diff --git a/session/bin/startbigwm b/session/bin/startbigwm
+index 88d7d0f..719faae 100755
+--- a/session/bin/startbigwm
++++ b/session/bin/startbigwm
+@@ -46,9 +46,7 @@ big_wm_nocsd
+ # existe (o console tem layout próprio), aplica o equivalente ao do console.
+ # shellcheck source=session/lib/big-wm-keyboard.sh
+ . /usr/lib/big-wm/big-wm-keyboard.sh
+-big_wm_keyboard
+-setxkbmap -layout "$XKB_LAYOUT" -model "$XKB_MODEL" ${XKB_VARIANT:+-variant "$XKB_VARIANT"} \
+-	${XKB_OPTIONS:+-option "$XKB_OPTIONS"} 2>/dev/null
++big_wm_keyboard_x11
+ 
+ # Aparência do xterm (terminal de reserva) e, por cima, os recursos do
+ # usuário (~/.Xresources), que valem mais.
+diff --git a/session/lib/big-wm-keyboard.sh b/session/lib/big-wm-keyboard.sh
+index 4e37a55..cb9e901 100644
+--- a/session/lib/big-wm-keyboard.sh
++++ b/session/lib/big-wm-keyboard.sh
+@@ -39,3 +39,27 @@ big_wm_keyboard() {
+ 	XKB_LAYOUT=${XKB_LAYOUT:-us}
+ 	XKB_MODEL=${XKB_MODEL:-pc105}
+ }
++
++# Sessão X11: aplica o layout do sistema, se o servidor ainda não está com
++# ele. O setxkbmap vale para todos os teclados e apagaria as opções que o
++# Xorg deu a um só (61-big-wm-sun-type6.conf), como as do localectl também as
++# cobrem: nos dois casos o Sun Type 6 USB (0430:0005) as recebe de novo, com
++# o xinput instalado.
++big_wm_keyboard_x11() {
++	local now id
++	big_wm_keyboard
++	now=$(setxkbmap -query 2>/dev/null)
++	if [ "$(sed -n 's/^layout: *//p' <<<"$now")" = "$XKB_LAYOUT" ] &&
++		[ "$(sed -n 's/^variant: *//p' <<<"$now")" = "$XKB_VARIANT" ]; then
++		[ -n "$XKB_OPTIONS" ] || return 0
++	else
++		setxkbmap -layout "$XKB_LAYOUT" -model "$XKB_MODEL" ${XKB_VARIANT:+-variant "$XKB_VARIANT"} \
++			${XKB_OPTIONS:+-option "$XKB_OPTIONS"} 2>/dev/null
++	fi
++	command -v xinput >/dev/null || return 0
++	for id in $(xinput list --id-only 2>/dev/null | tr -dc '0-9\n'); do
++		xinput list-props "$id" 2>/dev/null | grep -q 'Device Product ID.*:[[:space:]]*1072, 5$' || continue
++		setxkbmap -device "$id" -option compose:menu -option eurosign:4 2>/dev/null
++	done
++	return 0
++}
+diff --git a/tests/integration/idle.sh b/tests/integration/idle.sh
+index 1b7a5ef..d0d3aad 100755
+--- a/tests/integration/idle.sh
++++ b/tests/integration/idle.sh
+@@ -405,11 +405,12 @@ fi
+ # == Wayland ================================================================
+ # Só com um wlmaker que lê o ScreenLock.SettingsFile (LockAfter=) e recomeça
+ # a contagem quando o último inibidor acaba.
+-if [ -n "$wlmaker" ] && grep -qa 'LockAfter=' "$wlmaker" && [ -r "$here/../../data/wlmaker/Config.plist.in" ]; then
++# E que aceita o Config.plist.in: um sem AppKey recusa a configuração inteira.
++if [ -n "$wlmaker" ] && grep -qa 'LockAfter=' "$wlmaker" && grep -qa 'AppKey' "$wlmaker" && [ -r "$here/../../data/wlmaker/Config.plist.in" ]; then
+ 	ran=1
+ 	sed -e '/^    ScreenLock = {/,/^    };/c\    ScreenLock = {\n        IdleSeconds = 600;\n        Command = "/usr/bin/touch '"$dir"'/locked";\n        SettingsFile = "~/.config/big-wm/idle.conf";\n    };' \
+ 		-e '/^    Autostart = (/,/^    );/c\    Autostart = ();' \
+-		"$here/../../data/wlmaker/Config.plist.in" | sed -e "s/@XKB_LAYOUT@/us/" -e "s/@XKB_[A-Z]*@//g" >"$dir/Config.plist"
++		"$here/../../data/wlmaker/Config.plist.in" | sed -e "s/@XKB_LAYOUT@/us/" -e "s/@XKB_[A-Z]*@//g" -e "s/@ACUTE_CEDILLA@/Never/" >"$dir/Config.plist"
+ 	conf LockAfter=3
+ 	WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
+ 		"$wlmaker" --config_file="$dir/Config.plist" --log_to_stderr >"$dir/wlmaker.log" 2>&1 &
+@@ -488,7 +489,7 @@ print(sum(p) * 100 // (len(p) * 255))' "$dir/shot.ppm"
+ 		fi
+ 	fi
+ else
+-	echo "idle: sem um wlmaker com ScreenLock.SettingsFile (LockAfter=): parte Wayland pulada" >&2
++	echo "idle: sem um wlmaker com ScreenLock.SettingsFile (LockAfter=) e AppKey: parte Wayland pulada" >&2
+ fi
+ 
+ [ "$ran" = 1 ] || { echo "idle: sem Xvfb e sem wlmaker, pulado" >&2; exit 77; }
+diff --git a/tests/run.sh b/tests/run.sh
+index 7c497f1..8862649 100755
+--- a/tests/run.sh
++++ b/tests/run.sh
+@@ -48,7 +48,7 @@ if command -v shellcheck >/dev/null; then
+ 			themes/boot/plymouth/libalpm/plymouth-theme-big-wm &&
+ 		sc -s bash pkgbuild/*.install &&
+ 		sc -x -P SCRIPTDIR tests/run.sh tests/integration/*.sh tests/perf/*.sh \
+-			tests/notifications/focus-lab/run.sh; then
++			tests/notifications/focus-lab/run.sh tests/sun-type6/*.sh; then
+ 		pass shellcheck
+ 	else
+ 		fail shellcheck
+@@ -108,7 +108,7 @@ if make -s install DESTDIR="$destdir" >/dev/null; then
+ 	# catálogos deste checkout.
+ 	export BIGWM_LOCALEDIR=$destdir/usr/share/locale
+ 	[ -s "$BIGWM_LOCALEDIR/pt_BR/LC_MESSAGES/big-wm.mo" ] || fail "make install: sem o big-wm.mo do pt_BR"
+-	allowed='^/(usr/bin/(startbigwm|startbigwm-wayland|big-wm-[a-z-]+|grub-resolucao)$|usr/lib/systemd/system/big-wm-(grub-resolucao|intel-gen4)\.service$|usr/lib/big-wm/|usr/lib/qt6/qml/kvantum/qmldir$|usr/lib/systemd/user/(big-wm-|(app-[^/]+@autostart|sync-gnome-theme-to-qt|pamac-tray|dunst)\.service\.d/big-wm\.conf$)|etc/xdg/autostart/big-wm-|etc/ufw/applications\.d/big-wm-uxplay$|etc/xdg/(windowmaker|wlmaker)-(mimeapps|xdg-terminals)\.list$|usr/share/(big-wm/|desktop-identity/big-wm\.conf$|xfce4/helpers/big-wm-terminal\.desktop$|backgrounds/big-wm/|icons/hicolor/[a-z0-9]+/apps/big-wm(-tabbed-dock)?\.(png|svg)$|themes/BigWindowMaker/|icons/BigWindowMaker/|slick-greeter/badges/big-wm(-wayland)?\.svg$|xsessions/big-wm|wayland-sessions/big-wm|xdg-desktop-portal/(windowmaker|wlmaker)-portals\.conf|wlmaker/icons/big-wm-|WindowMaker/(Themes|Styles|Icons)/|plymouth/themes/big-wm/|libalpm/(hooks/(80-plymouth-theme-big-wm-(antes|depois)|big-wm-name|big-wm-display-manager|big-wm-blender-hip)\.hook|scripts/(plymouth-theme-big-wm|big-wm-name|big-wm-display-manager|big-wm-blender-hip))$|applications/(big-wm-tabbed-dock-preferences|org\.communitybig\.BigWindowMaker\.About|org\.bigwindowmaker\.(Scrcpy|AirPlay|HPDeviceManager|HPScan|Launcher|Clipboard|LockSettings))\.desktop$|locale/[A-Za-z_@]+/LC_MESSAGES/big-wm(-tabbed-dock)?\.mo$)|boot/grub/themes/big-wm/)'
++	allowed='^/(usr/bin/(startbigwm|startbigwm-wayland|big-wm-[a-z-]+|grub-resolucao)$|usr/lib/systemd/system/big-wm-(grub-resolucao|intel-gen4)\.service$|usr/lib/big-wm/|usr/lib/qt6/qml/kvantum/qmldir$|usr/lib/systemd/user/(big-wm-|(app-[^/]+@autostart|sync-gnome-theme-to-qt|pamac-tray|dunst)\.service\.d/big-wm\.conf$)|etc/xdg/autostart/big-wm-|etc/ufw/applications\.d/big-wm-uxplay$|usr/lib/udev/hwdb\.d/61-big-wm-sun-type6\.hwdb$|usr/share/X11/xorg\.conf\.d/61-big-wm-sun-type6\.conf$|etc/xdg/(windowmaker|wlmaker)-(mimeapps|xdg-terminals)\.list$|usr/share/(big-wm/|desktop-identity/big-wm\.conf$|xfce4/helpers/big-wm-terminal\.desktop$|backgrounds/big-wm/|icons/hicolor/[a-z0-9]+/apps/big-wm(-tabbed-dock)?\.(png|svg)$|themes/BigWindowMaker/|icons/BigWindowMaker/|slick-greeter/badges/big-wm(-wayland)?\.svg$|xsessions/big-wm|wayland-sessions/big-wm|xdg-desktop-portal/(windowmaker|wlmaker)-portals\.conf|wlmaker/icons/big-wm-|WindowMaker/(Themes|Styles|Icons)/|plymouth/themes/big-wm/|libalpm/(hooks/(80-plymouth-theme-big-wm-(antes|depois)|big-wm-name|big-wm-display-manager|big-wm-blender-hip)\.hook|scripts/(plymouth-theme-big-wm|big-wm-name|big-wm-display-manager|big-wm-blender-hip))$|applications/(big-wm-tabbed-dock-preferences|org\.communitybig\.BigWindowMaker\.About|org\.bigwindowmaker\.(Scrcpy|AirPlay|HPDeviceManager|HPScan|Launcher|Clipboard|LockSettings))\.desktop$|locale/[A-Za-z_@]+/LC_MESSAGES/big-wm(-tabbed-dock)?\.mo$)|boot/grub/themes/big-wm/)'
+ 	while IFS= read -r path; do
+ 		rel=${path#"$destdir"}
+ 		[[ $rel =~ $allowed ]] || fail "arquivo instalado fora dos caminhos permitidos: $rel"
+@@ -408,7 +408,7 @@ if run_firstrun pt_BR.UTF-8 x11 && run_firstrun pt_BR.UTF-8 wayland; then
+ 		grep -qx 'theme=QTStepOpenStep' "$nolang/.config/Kvantum/kvantum.kvconfig" ||
+ 		fail "firstrun sem LANG: sem o menu em inglês ou parou antes do Kvantum"
+ 	rm -rf "$nolang"
+-	grep -q '@XKB_' "$home/.config/wlmaker/Config.plist" && fail "Config.plist com marcadores não substituídos"
++	grep -q -e '@XKB_' -e '@ACUTE_' "$home/.config/wlmaker/Config.plist" && fail "Config.plist com marcadores não substituídos"
+ 	python3 -I tests/plistcheck.py "$home/.config/wlmaker/Config.plist" || fail "Config.plist gerado inválido"
+ 	grep -q 'GeneratePlistMenu, "big-wm-appmenu --wlmaker"' "$home/.config/wlmaker/RootMenu.plist" ||
+ 		fail "menu Wayland sem o submenu Aplicativos gerado"
+@@ -2976,6 +2976,17 @@ grep -q 'InfoCommand = "/usr/bin/big-wm-about";' data/wlmaker/State.plist ||
+ 	fail "State.plist: o duplo clique no ladrilho principal do Dock não abre o painel de informações"
+ grep -q '"big-wm-about")' data/wlmaker/RootMenu.plist.pt_BR || fail "menu Wayland sem o item Sobre"
+ 
++# 6a9. Sun Type 6 USB e teclas multimídia: bloqueio único, volume e brilho
++#      com programas de mentira, perfil novo e existente (tests/sun-type6).
++for t in lock media profile; do
++	if tests/sun-type6/$t.sh >"$TMPDIR/sun-$t.log" 2>&1; then
++		pass "teclas especiais: $t ($(grep -c '^ok' "$TMPDIR/sun-$t.log") verificações)"
++	else
++		grep -v '^ok' "$TMPDIR/sun-$t.log" >&2
++		fail "teclas especiais: $t (tests/sun-type6/$t.sh)"
++	fi
++done
++
+ # 6b0. big-wm-welcome: sessão, atalhos reais, preferências, primeiro login,
+ #      páginas e todas as cenas da ilustração (tests/welcome).
+ if python3 -I -m unittest discover -s tests/welcome -t tests/welcome >"${TMPDIR:-/tmp}/welcome-tests.log" 2>&1; then
+diff --git a/tests/sun-type6/lock.sh b/tests/sun-type6/lock.sh
+new file mode 100755
+index 0000000..88103a3
+--- /dev/null
++++ b/tests/sun-type6/lock.sh
+@@ -0,0 +1,88 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# big-wm-lock com programas de bloqueio de mentira: chamadas quase juntas dão
++# um só bloqueio, o bloqueio que caiu é refeito e a falha é avisada. Nenhuma
++# tela é bloqueada; os processos são encerrados pelo PID que registraram.
++#
++#   tests/sun-type6/lock.sh     na raiz do repositório; sai com 1 se falhar
++
++tmp=$(mktemp -d)
++# shellcheck disable=SC2329,SC2013 # chamada pelo trap; um PID por linha
++cleanup() {
++	local p
++	for p in $(cat "$tmp/pids" 2>/dev/null); do kill "$p" 2>/dev/null; done
++	rm -rf "$tmp"
++}
++trap cleanup EXIT
++mkdir -p "$tmp/bin" "$tmp/run" "$tmp/home" "$tmp/data/lock"
++chmod 700 "$tmp/run"
++export HOME=$tmp/home XDG_CONFIG_HOME=$tmp/home/.config XDG_RUNTIME_DIR=$tmp/run \
++	WAYLAND_DISPLAY=teste-$$ XDG_SESSION_TYPE=wayland BIG_WM_DATADIR=$tmp/data TMP_TEST=$tmp
++export PATH=$tmp/bin:$PATH
++: >"$tmp/data/lock/gtklock.css"
++echo '@USER@' >"$tmp/data/lock/gtklock-layout.ui.in"
++
++# gtklock de mentira: demora a aparecer, como o verdadeiro, e cria o sinal
++# de bloqueado (-L "touch ...").
++cat >"$tmp/bin/gtklock" <<'S'
++#!/bin/bash
++[ -e "$TMP_TEST/quebrado" ] && exit 1
++echo $$ >>"$TMP_TEST/pids"
++while [ $# -gt 0 ]; do [ "$1" = -L ] && signal=$2; shift; done
++sleep 0.3
++$signal
++while :; do sleep 0.2; done
++S
++# shellcheck disable=SC2016
++printf '#!/bin/bash\necho ran >>"$TMP_TEST/swaylock"\nexit 1\n' >"$tmp/bin/swaylock"
++printf '#!/bin/bash\nexit 1\n' >"$tmp/bin/grim"
++# shellcheck disable=SC2016
++printf '#!/bin/bash\nfor a; do last=$a; done\necho "$last" >>"$TMP_TEST/avisos"\n' >"$tmp/bin/notify-send"
++chmod +x "$tmp"/bin/*
++
++status=0
++check() {
++	if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FALHA: $1: esperado $3, obtido $2" >&2; status=1; fi
++}
++count() { grep -cvx "$other" "$tmp/pids"; }
++
++# O bloqueio de outra sessão com o mesmo nome de display não conta.
++mkdir "$tmp/outra"
++XDG_RUNTIME_DIR=$tmp/outra "$tmp/bin/gtklock" -L true &
++other=$!
++sleep 0.3
++
++session/bin/big-wm-lock &
++a=$!
++session/bin/big-wm-lock &
++b=$!
++session/bin/big-wm-lock
++check "terceira chamada junta" $? 0
++wait "$a"; check "primeira chamada" $? 0
++wait "$b"; check "segunda chamada" $? 0
++check "um só bloqueio para três chamadas" "$(count)" 1
++session/bin/big-wm-lock
++check "já bloqueada: nada novo" "$(count)" 1
++
++kill "$(grep -vx "$other" "$tmp/pids")"
++sleep 0.4
++session/bin/big-wm-lock
++check "bloqueio que caiu é refeito" "$(count)" 2
++check "sem aviso quando bloqueou" "$(test -e "$tmp/avisos" && echo sim || echo não)" não
++
++kill "$(tail -1 "$tmp/pids")"
++sleep 0.4
++: >"$tmp/quebrado"
++session/bin/big-wm-lock 2>/dev/null
++check "falha devolve erro" "$?" 1
++check "falha é avisada" "$(wc -l <"$tmp/avisos" 2>/dev/null)" 1
++
++kill "$other"
++sleep 0.4
++# Sem XDG_RUNTIME_DIR continua tentando bloquear.
++rm -f "$tmp/swaylock"
++env -u XDG_RUNTIME_DIR session/bin/big-wm-lock 2>/dev/null
++check "sem XDG_RUNTIME_DIR: o swaylock é chamado" "$(cat "$tmp/swaylock" 2>/dev/null)" ran
++check "sem XDG_RUNTIME_DIR: tenta e avisa" "$(wc -l <"$tmp/avisos" 2>/dev/null)" 2
++exit "$status"
+diff --git a/tests/sun-type6/media.sh b/tests/sun-type6/media.sh
+new file mode 100755
+index 0000000..068b800
+--- /dev/null
++++ b/tests/sun-type6/media.sh
+@@ -0,0 +1,141 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# big-wm-media com wpctl, pactl, ddcutil e brightnessctl de mentira: passos de
++# 5%, limite de 100%, valor lido de volta, indicador único e aviso único.
++# Não toca no áudio nem no brilho do computador.
++#
++#   tests/sun-type6/media.sh     na raiz do repositório; sai com 1 se falhar
++
++tmp=$(mktemp -d)
++trap 'rm -rf "$tmp"' EXIT
++mkdir -p "$tmp/bin" "$tmp/run" "$tmp/drm"
++chmod 700 "$tmp/run"
++export XDG_RUNTIME_DIR=$tmp/run T=$tmp BIGWM_DRM_DIR=$tmp/drm LC_ALL=C.UTF-8 BIGWM_LOCALEDIR=$tmp
++unset WAYLAND_DISPLAY DISPLAY
++# PATH só com o que o teste precisa: o áudio de verdade fica fora do alcance.
++for c in bash cat mv mkdir rm sed grep flock timeout sleep readlink wc tail gettext python3 sort; do
++	ln -s "$(command -v "$c")" "$tmp/bin/$c"
++done
++stub() { printf '#!/bin/bash\n%s\n' "$2" >"$tmp/bin/$1" && chmod +x "$tmp/bin/$1"; }
++# shellcheck disable=SC2016 # os programas de mentira expandem por conta própria
++{
++	stub logger ':'
++	stub notify-send 'for a; do last=$a; done
++case " $* " in *" -p "*) printf "%s\n" "$last" >>$T/osd; [[ "$*" =~ \ -r\ ([0-9]+) ]]; echo "${BASH_REMATCH[1]}" >>$T/ids; echo 7 ;; *) echo "$last" >>$T/avisos ;; esac'
++	stub wpctl 'v=$(cat $T/vol) m=$(cat $T/mute)
++case "$*" in
++"get-volume @DEFAULT_AUDIO_SINK@") printf "Volume: %d.%02d%s\n" $((v / 100)) $((v % 100)) "$([ $m = 1 ] && echo " [MUTED]")" ;;
++"set-mute @DEFAULT_AUDIO_SINK@ toggle") echo $((1 - m)) >$T/mute ;;
++"set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+") v=$((v + 5)); [ $v -gt 100 ] && v=100; echo $v >$T/vol ;;
++"set-volume @DEFAULT_AUDIO_SINK@ 5%-") v=$((v - 5)); [ $v -lt 0 ] && v=0; echo $v >$T/vol ;;
++*) echo "wpctl $*" >>$T/estranho ;;
++esac'
++}
++path=$PATH
++run() { PATH=$tmp/bin session/bin/big-wm-media "$@"; }
++
++status=0
++check() {
++	if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FALHA: $1: esperado '$3', obtido '$2'" >&2; status=1; fi
++}
++last() { tail -n1 "$tmp/$1" 2>/dev/null; }
++
++echo 40 >"$tmp/vol"; echo 0 >"$tmp/mute"
++run volume up
++check "volume +5%" "$(last vol)" 45
++check "indicador com o valor lido" "$(last osd)" "▮▮▮▮▮▯▯▯▯▯  45%"
++run volume down; run volume down
++check "volume -5% duas vezes" "$(last vol)" 35
++check "o indicador é sempre o mesmo" "$(sort -u "$tmp/ids" | tr '\n' ' ')" "0 7 "
++echo 97 >"$tmp/vol"; run volume up; run volume up
++check "não passa de 100%" "$(last vol)" 100
++run mute
++check "mudo" "$(last mute) $(last osd)" "1 ▮▮▮▮▮▮▮▮▮▮  Muted (100%)"
++run mute
++check "som de volta" "$(last mute)" 0
++for _ in 1 2 3 4; do run volume down & done; wait
++check "quatro toques juntos, quatro passos" "$(last vol)" 80
++check "só a saída padrão é tocada" "$(last estranho)" ""
++
++# Só o pactl: o limite de 100% é do big-wm-media.
++rm "$tmp/bin/wpctl"
++# shellcheck disable=SC2016
++stub pactl 'v=$(cat $T/vol) m=$(cat $T/mute)
++case "$*" in
++"get-sink-volume @DEFAULT_SINK@") echo "Volume: front-left: 1 /  $v% / 0 dB,   front-right: 1 /  $v% / 0 dB" ;;
++"get-sink-mute @DEFAULT_SINK@") [ $m = 1 ] && echo "Mute: yes" || echo "Mute: no" ;;
++"set-sink-volume @DEFAULT_SINK@ "*) a=${3%\%}; case $a in -*) v=$((v $a)) ;; *) v=$a ;; esac; echo $v >$T/vol ;;
++"set-sink-mute @DEFAULT_SINK@ toggle") echo $((1 - m)) >$T/mute ;;
++esac'
++echo 97 >"$tmp/vol"; run volume up
++check "pactl: para em 100%" "$(last vol)" 100
++run volume down
++check "pactl: -5%" "$(last vol)" 95
++# Volume ilegível: Volume + não pula para 100%.
++mv "$tmp/bin/pactl" "$tmp/pactl"
++# shellcheck disable=SC2016
++stub pactl '[ "$1" = get-sink-volume ] && exit 1; exec $T/pactl "$@"'
++run volume up
++check "pactl: volume ilegível não muda nada" "$(last vol)" 95
++rm "$tmp/bin/pactl" "$tmp/pactl"
++run volume up; run volume up
++check "sem wpctl nem pactl: avisa uma vez" "$(wc -l <"$tmp/avisos")" 1
++: >"$tmp/avisos"
++
++# Monitor externo sem ddcutil, depois sem DDC/CI e depois com.
++mkdir -p "$tmp/drm/card0-VGA-1/i2c-4" "$tmp/drm/card0-HDMI-A-1"
++echo connected >"$tmp/drm/card0-VGA-1/status"; echo disconnected >"$tmp/drm/card0-HDMI-A-1/status"
++run brightness up; run brightness down
++check "sem ddcutil: avisa uma vez" "$(wc -l <"$tmp/avisos")" 1
++stub ddcutil 'exit 1'
++run brightness up; run brightness up
++check "sem DDC/CI: avisa uma vez" "$(wc -l <"$tmp/avisos")" 2
++# shellcheck disable=SC2016
++stub ddcutil 'case "$*" in
++"--bus 4 --skip-ddc-checks --brief getvcp 10") sleep 0.1; echo "VCP 10 C $(cat $T/ddc) 160" ;;
++"--bus 4 --skip-ddc-checks setvcp 10 "*) sleep 0.1; [ -e $T/perde ] && rm $T/perde || echo $6 >$T/ddc; echo set >>$T/sets ;;
++esac'
++echo 80 >"$tmp/ddc"; : >"$tmp/osd"
++run brightness up
++check "DDC/CI: 5% do máximo do monitor" "$(last ddc) $(last osd)" "88 ▮▮▮▮▮▮▯▯▯▯  55%"
++: >"$tmp/sets"
++for _ in 1 2 3 4 5 6; do run brightness down & sleep 0.02; done; wait
++check "tecla segurada: nenhum passo se perde" "$(last ddc)" 40
++check "tecla segurada: menos ordens que passos" "$([ "$(wc -l <"$tmp/sets")" -lt 6 ] && echo sim)" sim
++echo 80 >"$tmp/ddc"; : >"$tmp/perde"; run brightness up
++check "gravação perdida pelo monitor é refeita" "$(last ddc)" 88
++echo 2 >"$tmp/ddc"; run brightness down
++check "não passa de 0" "$(last ddc)" 0
++check "o volume não mudou" "$(last vol)" 95
++
++# Dois monitores: o da janela em foco (wmake-zones no Wayland).
++mkdir -p "$tmp/drm/card0-HDMI-A-1/i2c-9"; echo connected >"$tmp/drm/card0-HDMI-A-1/status"
++stub wmake-zones "echo '{\"outputs\":[{\"name\":\"VGA-1\",\"workspaces\":[{\"shown\":true,\"windows\":[{\"focused\":false}]}]},{\"name\":\"HDMI-A-1\",\"workspaces\":[{\"shown\":true,\"windows\":[{\"focused\":true}]}]}]}'"
++# shellcheck disable=SC2016
++stub ddcutil 'echo "$2" >>$T/bus; echo "VCP 10 C 80 160"'
++XDG_SESSION_TYPE=wayland run brightness up
++check "Wayland: o monitor da janela em foco" "$(last bus)" 9
++# shellcheck disable=SC2016
++stub xdotool 'printf "WINDOW=1\nX=1300\nY=100\nWIDTH=200\nHEIGHT=200\nSCREEN=0\n"'
++stub xrandr 'printf "Monitors: 2\n 0: +*VGA-1 1280/376x1024/301+0+0  VGA-1\n 1: +HDMI-1 1920/500x1080/300+1280+0  HDMI-1\n"'
++: >"$tmp/bus"; XDG_SESSION_TYPE=x11 run brightness up
++check "X11: o monitor da janela em foco" "$(last bus)" 9
++stub xdotool 'printf "WINDOW=1\nX=10\nY=100\nWIDTH=200\nHEIGHT=200\nSCREEN=0\n"'
++XDG_SESSION_TYPE=x11 run brightness up
++check "X11: o outro monitor" "$(last bus)" 4
++echo disconnected >"$tmp/drm/card0-HDMI-A-1/status"
++
++# Painel do notebook.
++echo disconnected >"$tmp/drm/card0-VGA-1/status"
++mkdir -p "$tmp/drm/card0-eDP-1"; echo connected >"$tmp/drm/card0-eDP-1/status"
++# shellcheck disable=SC2016
++stub brightnessctl 'echo "$*" >>$T/painel; echo "intel_backlight,backlight,600,60%,1000"'
++run brightness up
++check "painel: brightnessctl" "$(last painel) $(last osd)" "-m -c backlight set +5% ▮▮▮▮▮▮▯▯▯▯  60%"
++run brightness down
++check "painel: nunca apaga" "$(last painel)" "-m -c backlight -n1% set 5%-"
++
++run volume 2>/dev/null; check "uso errado" $? 2
++PATH=$path
++exit "$status"
+diff --git a/tests/sun-type6/profile.sh b/tests/sun-type6/profile.sh
+new file mode 100755
+index 0000000..261433e
+--- /dev/null
++++ b/tests/sun-type6/profile.sh
+@@ -0,0 +1,195 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# big-wm-keyboard num perfil que já existia: entra uma vez, guarda cópia,
++# respeita o que o usuário mudou, o undo devolve os arquivos iguais e um
++# wlmaker sem as ações novas não recebe nenhuma. Também as regras por
++# aplicativo, o hwdb da lua e o layout do X11.
++#
++#   tests/sun-type6/profile.sh     na raiz do repositório; sai com 1 se falhar
++
++tmp=$(mktemp -d)
++trap 'rm -rf "$tmp"' EXIT
++export LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 BIGWM_LIBDIR=$PWD/session/lib BIG_WM_DATADIR=$PWD/data
++unset WAYLAND_DISPLAY XCOMPOSEFILE XDG_CONFIG_HOME WMAKER_USER_ROOT
++mkdir -p "$tmp/bin"
++printf '#!/bin/sh\n:\n' >"$tmp/bin/logger"; chmod +x "$tmp/bin/logger"
++PATH=$tmp/bin:$PATH
++echo "ForceCloseSelect AppKey" >"$tmp/wlmaker-novo"
++echo "ForceCloseSelect" >"$tmp/wlmaker-velho"
++
++status=0
++check() {
++	if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FALHA: $1: esperado '$3', obtido '$2'" >&2; status=1; fi
++}
++kb() { HOME=$home LC_ALL=${lang:-pt_BR.UTF-8} BIGWM_WLMAKER=$tmp/wlmaker-${wl:-novo} session/bin/big-wm-keyboard "$@" 2>/dev/null; }
++sums() { (cd "$home" && find . -type f ! -name '*.bak-*' ! -path './.config/big-wm/*' -exec sha256sum {} + | sort -k2); }
++value() { # arquivo dialeto dicionário chave
++	python3 -I - "$@" <<'P'
++import sys
++from importlib.machinery import SourceFileLoader
++from importlib.util import module_from_spec, spec_from_loader
++sys.dont_write_bytecode = True
++l = SourceFileLoader("p", "session/lib/big-wm-plist"); p = module_from_spec(spec_from_loader("p", l)); l.exec_module(p)
++v = p.loads(open(sys.argv[1]).read(), sys.argv[2])
++for k in sys.argv[3:]:
++    v = v.get(k) if isinstance(v, dict) else None
++print(" ".join(v) if isinstance(v, list) and all(isinstance(i, str) for i in v) else v)
++P
++}
++
++# O perfil de antes desta versão: os atalhos de volume e brilho antigos, um
++# deles mudado pelo usuário, e Undo usado para outra coisa.
++profile() {
++	home=$tmp/$1
++	mkdir -p "$home/.config/wlmaker" "$home/GNUstep/Defaults"
++	cat >"$home/.config/wlmaker/Config.plist" <<'P'
++// Meu comentário.
++{
++    Keyboard = {
++        XkbRMLVO = { Rules = "evdev"; Model = "pc105"; Layout = "us"; Variant = "intl"; Options = "ctrl:nocaps"; };
++        Repeat = { Delay = 300; Rate = 25; };
++    };
++    KeyBindings = {
++        "Logo+L" = LockScreen;
++        "undo" = (ShellExecute, "meu-comando");
++        "XF86MonBrightnessDown" = (ShellExecute, "brightnessctl set 5%-");
++        "XF86MonBrightnessUp" = (ShellExecute, "brightnessctl set +5%");
++        "XF86AudioRaiseVolume" = (ShellExecute, "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+");
++        "XF86AudioLowerVolume" = (ShellExecute, "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-"); // passo menor
++        "XF86AudioMute" = (ShellExecute, "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle");
++    };
++}
++P
++	chmod 600 "$home/.config/wlmaker/Config.plist"
++	cat >"$home/GNUstep/Defaults/WindowMaker" <<'P'
++{
++  FocusMode = sloppy;
++  RootMenuKey = F12;
++  CloseKey = Find;
++}
++P
++	printf '(Menu, ("Help", SHORTCUT, "XF86AudioPlay", EXEC, "meu-tocador"))\n' >"$home/GNUstep/Defaults/WMRootMenu"
++	cfg=$home/.config/wlmaker/Config.plist wm=$home/GNUstep/Defaults/WindowMaker
++}
++
++profile a
++before=$(sums)
++kb migrate x11; kb migrate wayland
++check "wlmaker: tecla nova" "$(value "$cfg" wlmaker KeyBindings XF86Copy)" "AppKey Copy"
++check "wlmaker: lua bloqueia" "$(value "$cfg" wlmaker KeyBindings XF86ScreenSaver)" LockScreen
++check "wlmaker: volume do padrão anterior trocado" "$(value "$cfg" wlmaker KeyBindings XF86AudioRaiseVolume)" "ShellExecute big-wm-media volume up Repeat"
++check "wlmaker: volume do usuário fica" "$(value "$cfg" wlmaker KeyBindings XF86AudioLowerVolume)" "ShellExecute wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-"
++check "wlmaker: tecla do usuário fica" "$(value "$cfg" wlmaker KeyBindings undo) $(value "$cfg" wlmaker KeyBindings Undo)" "ShellExecute meu-comando None"
++check "wlmaker: opções do usuário ficam" "$(value "$cfg" wlmaker Keyboard XkbRMLVO Options)" ctrl:nocaps
++check "wlmaker: Compose só no Sun" "$(value "$cfg" wlmaker Keyboard Devices)" "[{'Match': '0430:0005', 'AddOptions': 'compose:menu,eurosign:4'}]"
++check "wlmaker: cedilha no Chromium" "$(value "$cfg" wlmaker Keyboard AcuteCedilla)" Chromium
++check "wlmaker: comentários e permissões ficam" "$(head -1 "$cfg") $(stat -c %a "$cfg")" "// Meu comentário. 600"
++check "wlmaker: válido" "$(python3 -I tests/plistcheck.py "$cfg" >/dev/null 2>&1; echo $?)" 0
++check "X11: tecla nova" "$(value "$wm" wings CommandKeys XF86Copy)" "big-wm-app-key Copy Release"
++check "X11: atalho do usuário fica (Find, XF86AudioPlay)" "$(value "$wm" wings CommandKeys Find) $(value "$wm" wings CommandKeys XF86AudioPlay)" "None None"
++check "X11: título de menu não é atalho (Help)" "$(value "$wm" wings CommandKeys Help)" "big-wm-app-key Help Release"
++check "X11: válido" "$(python3 -I tests/plistcheck.py --wings "$wm" >/dev/null 2>&1; echo $?)" 0
++check "uma cópia de cada arquivo" "$(find "$home" -name '*.bak-*' | wc -l)" 2
++check "a cópia é o original" "$(sha256sum <"$(echo "$cfg".bak-*)")" "$(grep Config.plist <<<"$before" | sed 's/ .*/  -/')"
++check ".XCompose criado" "$(grep -c ccedilla "$home/.XCompose")" 3
++
++once=$(sums)
++kb migrate x11; kb migrate wayland; kb migrate wayland
++check "repetida, não muda nada" "$(sums)" "$once"
++check "repetida, sem cópia nova" "$(find "$home" -name '*.bak-*' | wc -l)" 2
++
++# Quem apaga uma tecla depois não a vê voltar no próximo login.
++sed -i '/"XF86Cut"/d' "$cfg"; kb migrate wayland
++check "tecla apagada não volta" "$(value "$cfg" wlmaker KeyBindings XF86Cut)" None
++kb apply; check "apply a põe de volta" "$(value "$cfg" wlmaker KeyBindings XF86Cut)" "AppKey Cut"
++
++kb undo
++check "undo devolve os arquivos iguais" "$(sums)" "$before"
++kb migrate x11; kb migrate wayland
++check "depois do undo o login não põe de novo" "$(sums)" "$before"
++kb apply; check "apply depois do undo" "$(sums | wc -l)" "$(wc -l <<<"$once")"
++
++# Um valor nosso mudado pelo usuário fica no undo.
++sed -i 's/"XF86Open" = (AppKey, Open);/"XF86Open" = (ShellExecute, "meu-abrir");/' "$cfg"
++echo "# minha linha" >>"$home/.XCompose"
++kb undo
++check "undo: o que o usuário mudou fica" "$(value "$cfg" wlmaker KeyBindings XF86Open) $(tail -1 "$home/.XCompose")" "ShellExecute meu-abrir # minha linha"
++
++# wlmaker anterior: recusaria o arquivo inteiro.
++profile b
++wl=velho kb migrate wayland
++check "wlmaker anterior: nada muda" "$(value "$cfg" wlmaker KeyBindings XF86Copy)" None
++kb migrate wayland
++check "wlmaker atualizado: entra no login seguinte" "$(value "$cfg" wlmaker KeyBindings XF86Copy)" "AppKey Copy"
++wl=velho kb migrate wayland
++check "wlmaker rebaixado: as ações novas saem" "$(grep -c 'AppKey\|WindowRaiseLower' "$cfg")" 0
++kb migrate wayland
++check "e voltam com o novo" "$(value "$cfg" wlmaker KeyBindings XF86Copy)" "AppKey Copy"
++
++# ~/.XCompose do usuário e outro idioma.
++profile c; echo "meu" >"$home/.XCompose"; kb migrate x11
++check ".XCompose do usuário intocado" "$(cat "$home/.XCompose")" meu
++profile d; lang=pl_PL.UTF-8; kb migrate x11; kb migrate wayland; unset lang
++check "outro idioma: ć continua" "$(test -e "$home/.XCompose" && echo sim) $(value "$cfg" wlmaker Keyboard AcuteCedilla)" " None"
++
++# Um arquivo quebrado fica como está; perfil sem wlmaker não ganha um.
++profile e; echo "{ Keyboard = {" >"$cfg"; kb migrate wayland
++check "arquivo inválido intocado" "$(cat "$cfg")" "{ Keyboard = {"
++profile f; rm "$cfg"; kb migrate wayland
++check "sem Config.plist: não cria" "$(test -e "$cfg" && echo sim)" ""
++
++# Regras por aplicativo (as mesmas do wlmaker).
++key() { HOME=$tmp session/bin/big-wm-app-key --show "$@"; }
++check "Copiar num editor" "$(key Copy org.kde.kate)" Ctrl+C
++check "Copiar num terminal" "$(key Copy org.communitybig.ashyterm)" Ctrl+Shift+C
++check "Copiar no xterm: nada" "$(key Copy XTerm)" none
++for k in Undo Again Cut Open; do check "$k num terminal: nada" "$(key $k foot)" none; done
++check "Abrir no Thunar" "$(key Open Thunar)" Return
++check "Propriedades no Thunar" "$(key Props thunar)" Alt+Return
++check "Propriedades num editor" "$(key Props gedit)" "exec: big-wm-open preferences"
++check "Refazer no LibreOffice" "$(key Again libreoffice-writer)" Ctrl+Y
++check "Máquina virtual: a tecla passa" "$(key Copy virt-manager)" native
++check "Ajuda na área de trabalho" "$(key Help)" "exec: big-wm-welcome --shortcuts"
++check "Colar na área de trabalho: nada" "$(key Paste)" ""
++mkdir -p "$tmp/.config/big-wm"
++printf '[terminal]\nCopy = Ctrl+Insert\n[meu]\nmatch = gedit\nFind = F3\n' >"$tmp/.config/big-wm/app-keys.conf"
++check "regra do usuário vem antes" "$(key Copy foot) $(key Find gedit) $(key Paste foot)" "Ctrl+Insert F3 Ctrl+Shift+V"
++# O "match" do usuário soma aos padrões do sistema, e "; " no fim é comentário.
++printf '[terminal]\nmatch = meushell\nPaste = Shift+Insert ; o shell cola assim\n' >"$tmp/.config/big-wm/app-keys.conf"
++check "seção do usuário soma padrões" \
++	"$(key Copy org.communitybig.ashyterm)|$(key Copy meushell)|$(key Paste meushell)" \
++	"Ctrl+Shift+C|Ctrl+Shift+C|Shift+Insert"
++
++# A lua: só o Sun Type 6 USB, só a tecla dela.
++if command -v systemd-hwdb >/dev/null; then
++	mkdir -p "$tmp/root/usr/lib/udev/hwdb.d" "$tmp/root/etc/udev"
++	cp data/udev/61-big-wm-sun-type6.hwdb "$tmp/root/usr/lib/udev/hwdb.d/"
++	systemd-hwdb --root="$tmp/root" --strict update
++	query() { systemd-hwdb --root="$tmp/root" query "$1" | tr '\n' ' '; }
++	check "hwdb: o Sun Type 6" "$(query evdev:input:b0003v0430p0005e0110-e0,1,4,11,14)" "KEYBOARD_KEY_70066=coffee "
++	for id in b0003v0430p00A2 b0003v046DpC31C b0019v0000p0001 b0011v0001p0001; do
++		check "hwdb: $id fica como está" "$(query "evdev:input:${id}e0110-e0,1")" ""
++	done
++fi
++
++# Layout do X11: o global só quando o servidor está com outro.
++mkdir -p "$tmp/x"
++# shellcheck disable=SC2016
++printf '#!/bin/sh\n[ "$1" = -query ] && { printf "rules: evdev\\nlayout: $NOW_L\\nvariant: $NOW_V\\n"; exit; }\necho "$*" >>$LOG\n' >"$tmp/x/setxkbmap"
++# shellcheck disable=SC2016
++printf '#!/bin/sh\n[ "$1" = list ] && { printf "2\\n9\\n11\\n"; exit; }\n[ "$2" = 11 ] && echo "	Device Product ID (266):	1072, 5" || echo "	Device Product ID (266):	1133, 49948"\n' >"$tmp/x/xinput"
++# shellcheck disable=SC2016
++printf '#!/bin/sh\nprintf "   X11 Layout: us\\n  X11 Variant: intl\\n$OPTS"\n' >"$tmp/x/localectl"
++chmod +x "$tmp"/x/*
++x11() { # layout variante opções-do-localectl
++	: >"$tmp/log"
++	NOW_L=$1 NOW_V=$2 OPTS=$3 LOG=$tmp/log PATH=$tmp/x:$PATH bash -c '. session/lib/big-wm-keyboard.sh; big_wm_keyboard_x11'
++	tr '\n' '|' <"$tmp/log"
++}
++check "X11: servidor já com o layout: nada muda" "$(x11 us intl '')" ""
++check "X11: outro layout: global e só o Sun de novo" "$(x11 br '' '')" \
++	"-layout us -model pc105 -variant intl|-device 11 -option compose:menu -option eurosign:4|"
++check "X11: opções do localectl: o Sun ganha as dele" "$(x11 us intl '  X11 Options: ctrl:nocaps\n')" \
++	"-device 11 -option compose:menu -option eurosign:4|"
++exit "$status"
+diff --git a/welcome/big-wm-welcome b/welcome/big-wm-welcome
+index 6c1ae08..52c40d6 100755
+--- a/welcome/big-wm-welcome
++++ b/welcome/big-wm-welcome
+@@ -8,6 +8,8 @@
+ #   big-wm-welcome --autostart  at login: only the first time, then only if
+ #                               "Show at login" is checked; never in the live
+ #                               image (the installer is in front there)
++#   big-wm-welcome --shortcuts  the keyboard shortcuts, as configured (the
++#                               Help key on the desktop)
+ #   big-wm-welcome --version
+ 
+ import gettext
+@@ -40,7 +42,7 @@ def main(argv):
+     # Alt+Tab find its icon.
+     GLib.set_prgname(system.APP_ID)
+     from bigwmwelcome import ui
+-    return ui.run([argv[0]])
++    return ui.run([argv[0]], "shortcuts" if "--shortcuts" in argv else None)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/welcome/bigwmwelcome/ui.py b/welcome/bigwmwelcome/ui.py
+index 43159f4..8d8201c 100644
+--- a/welcome/bigwmwelcome/ui.py
++++ b/welcome/bigwmwelcome/ui.py
+@@ -113,6 +113,17 @@ class Welcome(Gtk.Application):
+         super().__init__(application_id=system.APP_ID,
+                          flags=Gio.ApplicationFlags.FLAGS_NONE)
+         self.window = None
++        # "big-wm-welcome --shortcuts" (the Help key on the desktop), also
++        # sent to the Welcome already open.
++        action = Gio.SimpleAction.new("shortcuts", None)
++        action.connect("activate", lambda *_a: GLib.idle_add(self._shortcuts))
++        self.add_action(action)
++
++    def _shortcuts(self):
++        self.activate()
++        if not self.window.shortcuts_open:
++            self.window._dialog_shortcuts()
++        return False
+ 
+     def do_activate(self):
+         if self.window is None:
+@@ -130,6 +141,7 @@ class WelcomeWindow(Gtk.ApplicationWindow):
+         self.session = system.session_type()
+         self.prefs = system.Preferences()
+         self.page = 0
++        self.shortcuts_open = False
+         self.selected = {}            # page index -> topic index
+         self.t = 0.0
+         self.loops = 0
+@@ -563,6 +575,7 @@ class WelcomeWindow(Gtk.ApplicationWindow):
+         return d
+ 
+     def _dialog_shortcuts(self):
++        self.shortcuts_open = True
+         d = self._dialog(_("Shortcuts"))
+         found = system.shortcuts(self.session)
+         if not found:
+@@ -581,6 +594,7 @@ class WelcomeWindow(Gtk.ApplicationWindow):
+         d.show_all()
+         d.run()
+         d.destroy()
++        self.shortcuts_open = False
+ 
+     def _dialog_browser(self):
+         d = self._dialog(_("Default browser"))
+@@ -804,6 +818,8 @@ class WelcomeWindow(Gtk.ApplicationWindow):
+         return True
+ 
+ 
+-def run(argv):
++def run(argv, action=None):
+     app = Welcome()
++    if action and app.register(None):
++        app.activate_action(action, None)
+     return app.run(argv)
+diff --git a/welcome/po/big-wm-welcome.pot b/welcome/po/big-wm-welcome.pot
+index 146eb3e..3ae2564 100644
+--- a/welcome/po/big-wm-welcome.pot
++++ b/welcome/po/big-wm-welcome.pot
+@@ -8,7 +8,7 @@ msgid ""
+ msgstr ""
+ "Project-Id-Version: big-wm-welcome\n"
+ "Report-Msgid-Bugs-To: https://github.com/big-windowmaker/big-wm/issues\n"
+-"POT-Creation-Date: 2026-12-11 22:52-0300\n"
++"POT-Creation-Date: 2026-12-17 00:50-0300\n"
+ "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+ "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+ "Language-Team: LANGUAGE <LL@li.org>\n"

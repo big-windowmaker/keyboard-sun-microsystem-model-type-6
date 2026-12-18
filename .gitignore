@@ -1,0 +1,5 @@
+# Clones do tools/prepare.sh e pacotes compilados localmente.
+/work/
+/out/
+*.pkg.tar.zst
+*.log

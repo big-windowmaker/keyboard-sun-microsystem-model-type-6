@@ -1,0 +1,595 @@
+From 1ed881456b441d5cdb9402b8959d6e17c6a68e93 Mon Sep 17 00:00:00 2001
+From: Rafael Ruscher <rruscher@gmail.com>
+Date: Thu, 17 Dec 2026 00:40:59 -0300
+Subject: [PATCH] CommandKeys: keys that run a command
+
+The function keys of a keyboard had no place but the root menu, as a
+shortcut of a visible entry.  CommandKeys maps them to commands: once per
+press, repeated while held (volume, brightness), or on release, when the
+keyboard is free for the command to type into the focused window (Copy,
+Undo... of a Sun keyboard, by application).
+
+Every keycode with the keysym is grabbed (XF86AudioPlay is on three with
+evdev), and the keycodes are looked up again when the keymap changes.
+Each key keeps its own state, so two keys pressed together both run.
+Keys held are told from keys pressed again with detectable auto-repeat,
+or by the release and press of the same time where the server lacks it.
+
+Windows with "Do not bind keyboard shortcuts" are not grabbed: they get
+these keys as they come.
+---
+ NEWS              |  22 ++++
+ po/Makefile.am    |   1 +
+ src/Makefile.am   |   2 +
+ src/commandkeys.c | 319 ++++++++++++++++++++++++++++++++++++++++++++++
+ src/commandkeys.h |  53 ++++++++
+ src/defaults.c    |  24 ++++
+ src/event.c       |  10 ++
+ src/window.c      |   2 +
+ 8 files changed, 433 insertions(+)
+ create mode 100644 src/commandkeys.c
+ create mode 100644 src/commandkeys.h
+
+diff --git a/NEWS b/NEWS
+index ec591c98..953b636a 100644
+--- a/NEWS
++++ b/NEWS
+@@ -3,6 +3,28 @@ NEWS for veteran Window Maker users
+ 
+ -- 0.97.0
+ 
++Keys that run a command
++-----------------------
++
++The function keys of a keyboard (volume, brightness, Copy, Undo, Help...)
++can run a command without an entry in the root menu. They are defined in
++~/GNUstep/Defaults/WindowMaker:
++
++    CommandKeys = {
++      XF86AudioMute = "command";
++      XF86AudioRaiseVolume = ("command", Repeat);
++      XF86Copy = ("command", Release);
++      SunFront = ":RaiseLower";
++    };
++
++With Repeat, the command also runs while the key is held. With Release, it
++runs when the key is released: the command can then type into the focused
++window. ":RaiseLower" raises or lowers the focused window.
++A key that is on several keycodes (the play key of a headset and of a
++keyboard) runs the command from all of them, also after the keymap changes.
++A command key hides a shortcut on the same key, with a warning.
++
++
+ Directional window focus
+ ------------------------
+ 
+diff --git a/po/Makefile.am b/po/Makefile.am
+index c081f21e..b442ec2d 100644
+--- a/po/Makefile.am
++++ b/po/Makefile.am
+@@ -19,6 +19,7 @@ POTFILES  = \
+ 	$(top_srcdir)/src/balloon.c \
+ 	$(top_srcdir)/src/client.c \
+ 	$(top_srcdir)/src/colormap.c \
++	$(top_srcdir)/src/commandkeys.c \
+ 	$(top_srcdir)/src/cycling.c \
+ 	$(top_srcdir)/src/defaults.c \
+ 	$(top_srcdir)/src/dialog.c \
+diff --git a/src/Makefile.am b/src/Makefile.am
+index 87adfc56..74b931ca 100644
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -67,6 +67,8 @@ wmaker_SOURCES = 	\
+ 	randr.h \
+ 	resources.c \
+ 	resources.h \
++	commandkeys.c \
++	commandkeys.h \
+ 	rootmenu.c \
+ 	rootmenu.h \
+ 	screen.c \
+diff --git a/src/commandkeys.c b/src/commandkeys.c
+new file mode 100644
+index 00000000..eb8ed143
+--- /dev/null
++++ b/src/commandkeys.c
+@@ -0,0 +1,319 @@
++/*
++ *  Window Maker window manager
++ *
++ *  This program is free software; you can redistribute it and/or modify
++ *  it under the terms of the GNU General Public License as published by
++ *  the Free Software Foundation; either version 2 of the License, or
++ *  (at your option) any later version.
++ *
++ *  This program is distributed in the hope that it will be useful,
++ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
++ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ *  GNU General Public License for more details.
++ *
++ *  You should have received a copy of the GNU General Public License along
++ *  with this program; if not, write to the Free Software Foundation, Inc.,
++ *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
++ */
++
++#include "wconfig.h"
++
++#include <X11/Xlib.h>
++#include <X11/Xutil.h>
++#include <X11/XKBlib.h>
++
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++
++#include "WindowMaker.h"
++#include "window.h"
++#include "framewin.h"
++#include "stacking.h"
++#include "main.h"
++#include "keybind.h"
++#include "startup.h"
++#include "xmodifier.h"
++#include "keytree.h"
++#include "commandkeys.h"
++
++/* Least time between two runs while the key is held */
++#define REPEAT_MSEC 100
++/* No auto-repeat is that slow: the key was released in the meantime */
++#define LOST_RELEASE_MSEC 2000
++/* Keycodes of one keysym (XF86AudioPlay is on 172, 208 and 215 with evdev) */
++#define MAX_KEYCODES 4
++
++typedef enum {
++	RUN_ON_PRESS,
++	RUN_REPEATED,
++	RUN_ON_RELEASE
++} RunMode;
++
++typedef struct CommandKey {
++	struct CommandKey *next;
++	unsigned int modifier;
++	KeySym keysym;
++	int nkeycodes;
++	KeyCode keycodes[MAX_KEYCODES];
++	RunMode mode;
++	char *command;
++	/* The keycode that is down (0: none), when it was last seen and its command last run */
++	KeyCode down;
++	Time seen;
++	Time run;
++} CommandKey;
++
++static CommandKey *commandKeys = NULL;
++
++/* False if the server reports auto-repeat as KeyRelease + KeyPress pairs */
++static Bool detectableAutoRepeat = False;
++
++/* The keys were compared to the shortcuts since they were set */
++static Bool conflictsChecked = False;
++
++static void runCommand(WScreen *scr, const char *command)
++{
++	WWindow *wwin = scr->focused_window;
++
++	if (*command != ':') {
++		ExecuteShellCommand(scr, command);
++	} else if (strcasecmp(command, ":RaiseLower") == 0) {
++		if (wwin && wwin->flags.mapped && wwin->flags.focused)
++			wRaiseLowerFrame(wwin->frame->core);
++	} else {
++		wwarning(_("invalid item \"%s\" in option \"%s\""), command, "CommandKeys");
++	}
++}
++
++static Bool parseKey(const char *text, unsigned int *modifier, KeySym *keysym)
++{
++	char buf[MAX_SHORTCUT_LENGTH];
++	char *b = buf, *k;
++	KeySym ksym;
++
++	if (wstrlcpy(buf, text, sizeof(buf)) >= sizeof(buf))
++		return False;
++	*modifier = 0;
++	while ((k = strchr(b, '+')) != NULL) {
++		int m;
++
++		*k = 0;
++		m = wXModifierFromKey(b);
++		if (m < 0)
++			return False;
++		*modifier |= m;
++		b = k + 1;
++	}
++	ksym = XStringToKeysym(b);
++	if (ksym == NoSymbol)
++		return False;
++	*keysym = ksym;
++	return True;
++}
++
++/*
++ * All the keycodes that have the keysym unshifted, or else the one
++ * XKeysymToKeycode() gives. Not on this keyboard: fine, the list is for
++ * several of them, and it is looked up again when the keymap changes.
++ */
++static void findKeycodes(CommandKey *key, const KeySym *map, int min_kc, int max_kc, int per)
++{
++	int kc;
++
++	key->nkeycodes = 0;
++	key->down = 0;
++	if (map) {
++		for (kc = min_kc; kc <= max_kc && key->nkeycodes < MAX_KEYCODES; kc++)
++			if (map[(kc - min_kc) * per] == key->keysym)
++				key->keycodes[key->nkeycodes++] = kc;
++	}
++	if (key->nkeycodes == 0) {
++		kc = XKeysymToKeycode(dpy, key->keysym);
++		if (kc != 0)
++			key->keycodes[key->nkeycodes++] = kc;
++	}
++}
++
++/* Look the keycodes up again. Grabs are left to the caller. */
++void wCommandKeysUpdateKeycodes(void)
++{
++	CommandKey *ptr;
++	KeySym *map;
++	int min_kc, max_kc, per = 0;
++
++	XDisplayKeycodes(dpy, &min_kc, &max_kc);
++	map = XGetKeyboardMapping(dpy, min_kc, max_kc - min_kc + 1, &per);
++	for (ptr = commandKeys; ptr; ptr = ptr->next)
++		findKeycodes(ptr, map, min_kc, max_kc, per);
++	if (map)
++		XFree(map);
++}
++
++static Bool hasKeycode(const CommandKey *key, KeyCode keycode)
++{
++	int i;
++
++	for (i = 0; i < key->nkeycodes; i++)
++		if (key->keycodes[i] == keycode)
++			return True;
++	return False;
++}
++
++/* Without detectable auto-repeat, a held key is a release and a press at the same time */
++static Bool isAutoRepeatRelease(XKeyEvent *event)
++{
++	XEvent next;
++
++	if (detectableAutoRepeat || !XEventsQueued(dpy, QueuedAfterReading))
++		return False;
++	XPeekEvent(dpy, &next);
++	return next.type == KeyPress && next.xkey.keycode == event->keycode
++		&& next.xkey.time == event->time;
++}
++
++void wCommandKeysSet(WMPropList *dict)
++{
++	WMPropList *keys;
++	CommandKey *ptr;
++	int i;
++
++	while (commandKeys) {
++		ptr = commandKeys;
++		commandKeys = ptr->next;
++		wfree(ptr->command);
++		wfree(ptr);
++	}
++
++	if (!dict || !WMIsPLDictionary(dict))
++		return;
++
++	/* Pressing a held key is then told from pressing it again */
++	detectableAutoRepeat = XkbSetDetectableAutoRepeat(dpy, True, NULL);
++
++	keys = WMGetPLDictionaryKeys(dict);
++	for (i = 0; i < WMGetPropListItemCount(keys); i++) {
++		WMPropList *plkey = WMGetFromPLArray(keys, i);
++		WMPropList *value = WMGetFromPLDictionary(dict, plkey);
++		const char *name = WMGetFromPLString(plkey);
++		const char *command = NULL, *mode = NULL;
++		unsigned int modifier;
++		KeySym keysym;
++
++		if (value && WMIsPLArray(value)) {
++			WMPropList *item = WMGetFromPLArray(value, 0);
++
++			if (item && WMIsPLString(item))
++				command = WMGetFromPLString(item);
++			if (WMGetPropListItemCount(value) > 1) {
++				item = WMGetFromPLArray(value, 1);
++				if (item && WMIsPLString(item))
++					mode = WMGetFromPLString(item);
++			}
++		} else if (value && WMIsPLString(value)) {
++			command = WMGetFromPLString(value);
++		}
++
++		if (!command || !*command || !parseKey(name, &modifier, &keysym)) {
++			wwarning(_("invalid item \"%s\" in option \"%s\""), name, "CommandKeys");
++			continue;
++		}
++		if (strcasecmp(command, "None") == 0)
++			continue;
++
++		ptr = wmalloc(sizeof(*ptr));
++		ptr->modifier = modifier;
++		ptr->keysym = keysym;
++		ptr->command = wstrdup(command);
++		ptr->mode = RUN_ON_PRESS;
++		if (mode && strcasecmp(mode, "Repeat") == 0)
++			ptr->mode = RUN_REPEATED;
++		else if (mode && strcasecmp(mode, "Release") == 0)
++			ptr->mode = RUN_ON_RELEASE;
++		else if (mode)
++			wwarning(_("invalid item \"%s\" in option \"%s\""), mode, "CommandKeys");
++		ptr->next = commandKeys;
++		commandKeys = ptr;
++	}
++	WMReleasePropList(keys);
++	wCommandKeysUpdateKeycodes();
++	conflictsChecked = False;
++}
++
++/* CommandKeys come before the other shortcuts: say which ones they hide */
++static void warnConflicts(void)
++{
++	CommandKey *ptr;
++	int i;
++
++	for (ptr = commandKeys; ptr; ptr = ptr->next)
++		for (i = 0; i < ptr->nkeycodes; i++)
++			if (wKeyTreeFind(wKeyTreeRoot, ptr->modifier, ptr->keycodes[i])) {
++				wwarning(_("key \"%s\" in option \"%s\" hides another shortcut"),
++					 XKeysymToString(ptr->keysym), "CommandKeys");
++				break;
++			}
++}
++
++void wCommandKeysGrab(Window window)
++{
++	CommandKey *ptr;
++	int i;
++
++	if (!conflictsChecked) {
++		conflictsChecked = True;
++		warnConflicts();
++	}
++	for (ptr = commandKeys; ptr; ptr = ptr->next) {
++		for (i = 0; i < ptr->nkeycodes; i++) {
++			KeyCode kc = ptr->keycodes[i];
++
++			XGrabKey(dpy, kc, ptr->modifier, window, True, GrabModeAsync, GrabModeAsync);
++			XGrabKey(dpy, kc, ptr->modifier | LockMask, window, True, GrabModeAsync, GrabModeAsync);
++#ifdef NUMLOCK_HACK
++			wHackedGrabKey(kc, ptr->modifier, window, True, GrabModeAsync, GrabModeAsync);
++#endif
++		}
++	}
++}
++
++Bool wCommandKeysHandle(WScreen *scr, XKeyEvent *event, unsigned int modifiers)
++{
++	CommandKey *ptr, *other;
++
++	if (event->type == KeyRelease) {
++		for (ptr = commandKeys; ptr; ptr = ptr->next)
++			if (ptr->down == event->keycode)
++				break;
++		if (!ptr)
++			return False;
++		if (isAutoRepeatRelease(event))
++			return True;
++		ptr->down = 0;
++		if (ptr->mode == RUN_ON_RELEASE)
++			runCommand(scr, ptr->command);
++		return True;
++	}
++
++	for (ptr = commandKeys; ptr; ptr = ptr->next) {
++		if (ptr->modifier == modifiers && hasKeycode(ptr, event->keycode))
++			break;
++	}
++	if (!ptr)
++		return False;
++
++	if (ptr->down == event->keycode && event->time - ptr->seen < LOST_RELEASE_MSEC) {
++		ptr->seen = event->time;
++		if (ptr->mode != RUN_REPEATED || event->time - ptr->run < REPEAT_MSEC)
++			return True;
++	}
++	/* One key is down once: not also with the modifiers it had before */
++	for (other = commandKeys; other; other = other->next)
++		if (other != ptr && other->down == event->keycode)
++			other->down = 0;
++	ptr->down = event->keycode;
++	ptr->seen = ptr->run = event->time;
++	if (ptr->mode != RUN_ON_RELEASE)
++		runCommand(scr, ptr->command);
++	return True;
++}
+diff --git a/src/commandkeys.h b/src/commandkeys.h
+new file mode 100644
+index 00000000..7165a951
+--- /dev/null
++++ b/src/commandkeys.h
+@@ -0,0 +1,53 @@
++/*
++ *  Window Maker window manager
++ *
++ *  This program is free software; you can redistribute it and/or modify
++ *  it under the terms of the GNU General Public License as published by
++ *  the Free Software Foundation; either version 2 of the License, or
++ *  (at your option) any later version.
++ *
++ *  This program is distributed in the hope that it will be useful,
++ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
++ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ *  GNU General Public License for more details.
++ *
++ *  You should have received a copy of the GNU General Public License along
++ *  with this program; if not, write to the Free Software Foundation, Inc.,
++ *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
++ */
++
++#ifndef WMCOMMANDKEYS_H
++#define WMCOMMANDKEYS_H
++
++/*
++ * Keys that run a command without an entry in the root menu: the function
++ * keys of a keyboard (volume, brightness, Copy, Undo, Help...).
++ *
++ *	CommandKeys = {
++ *		XF86AudioMute = "command";
++ *		XF86AudioRaiseVolume = ("command", Repeat);
++ *		XF86Copy = ("command", Release);
++ *	};
++ *
++ * The command runs once per key press. With Repeat it also runs while the key
++ * is held, with Release only once the key is up: the keyboard is free then,
++ * and the command can type into the focused window.
++ *
++ * ":RaiseLower" is not a command: it raises the focused window, or lowers it
++ * if no other window obscures it. (RaiseLowerKey is for the one under the
++ * pointer.)
++ */
++
++/* Replace the keys by those of the dictionary. Grabs are left to the caller. */
++void wCommandKeysSet(WMPropList *dict);
++
++/* Look the keycodes up again after a keymap change. Grabs are left to the caller. */
++void wCommandKeysUpdateKeycodes(void);
++
++/* Grab the keys on a window's frame */
++void wCommandKeysGrab(Window window);
++
++/* Handle a key press or release; True if it was one of the keys */
++Bool wCommandKeysHandle(WScreen *scr, XKeyEvent *event, unsigned int modifiers);
++
++#endif
+diff --git a/src/defaults.c b/src/defaults.c
+index 3b5084ad..654463d8 100644
+--- a/src/defaults.c
++++ b/src/defaults.c
+@@ -63,6 +63,7 @@
+ #include "misc.h"
+ #include "winmenu.h"
+ #include "rootmenu.h"
++#include "commandkeys.h"
+ 
+ typedef struct _WDefaultEntry  WDefaultEntry;
+ typedef int (WDECallbackConvert) (WScreen *scr, WDefaultEntry *entry, WMPropList *plvalue, void *addr, void **tdata);
+@@ -151,6 +152,7 @@ static WDECallbackUpdate updateUsableArea;
+ static WDECallbackUpdate setModifierKeyLabels;
+ static WDECallbackUpdate setModifierShortKeyLabels;
+ static WDECallbackUpdate setHotCornerActions;
++static WDECallbackUpdate setCommandKeys;
+ 
+ static WDECallbackConvert getCursor;
+ static WDECallbackUpdate setCursor;
+@@ -537,6 +539,8 @@ WDefaultEntry optionList[] = {
+ 	    &wPreferences.hot_corner_edge, getInt, NULL, NULL, NULL},
+ 	{"HotCornerActions", "(\"None\", \"None\", \"None\", \"None\")", &wPreferences,
+ 	    NULL, getPropList, setHotCornerActions, NULL, NULL},
++	{"CommandKeys", "{}", NULL,
++	    NULL, getPropList, setCommandKeys, NULL, NULL},
+ 	{"WindowListAppIcons", "NO", NULL,
+ 		&wPreferences.window_list_app_icons, getBool, NULL, NULL, NULL},
+ 	{"MouseWheelFocus", "NO", NULL,
+@@ -3766,6 +3770,26 @@ static int setModifierShortKeyLabels(WScreen * scr, WDefaultEntry * entry, void
+ 	return 0;
+ }
+ 
++static int setCommandKeys(WScreen * scr, WDefaultEntry * entry, void *tdata, void *foo)
++{
++	WWindow *wwin;
++
++	/* Parameter not used, but tell the compiler that it is ok */
++	(void) entry;
++	(void) foo;
++
++	wCommandKeysSet(tdata);
++	WMReleasePropList(tdata);
++
++	for (wwin = scr->focused_window; wwin != NULL; wwin = wwin->prev) {
++		XUngrabKey(dpy, AnyKey, AnyModifier, wwin->frame->core->window);
++		if (!WFLAGP(wwin, no_bind_keys))
++			wWindowSetKeyGrabs(wwin);
++	}
++
++	return 0;
++}
++
+ static int setHotCornerActions(WScreen * scr, WDefaultEntry * entry, void *tdata, void *foo)
+ {
+ 	WMPropList *array = tdata;
+diff --git a/src/event.c b/src/event.c
+index a6bd287c..e8e1c9ed 100644
+--- a/src/event.c
++++ b/src/event.c
+@@ -68,6 +68,7 @@
+ #include "xinerama.h"
+ #include "wmspec.h"
+ #include "rootmenu.h"
++#include "commandkeys.h"
+ #include "colormap.h"
+ #include "screen.h"
+ #include "shutdown.h"
+@@ -208,6 +209,10 @@ void DispatchEvent(XEvent * event)
+ 		handleKeyPress(event);
+ 		break;
+ 
++	case KeyRelease:
++		wCommandKeysHandle(wScreenForRootWindow(event->xkey.root), &event->xkey, 0);
++		break;
++
+ 	case MotionNotify:
+ 		handleMotionNotify(event);
+ 		break;
+@@ -597,6 +602,8 @@ static void handleExtensions(XEvent * event)
+ 			int j;
+ 			WScreen *scr;
+ 
++			/* before wReadKeybindings(), that grabs the keys again */
++			wCommandKeysUpdateKeycodes();
+ 			for (j = 0; j < w_global.screen_count; j++) {
+ 				scr = wScreenWithNumber(j);
+ 				wReadKeybindings(scr, w_global.domain.wmaker->dictionary);
+@@ -2212,6 +2219,9 @@ static void handleKeyPress(XEvent * event)
+ 	 * NULL means we are at the root (idle).                              *
+ 	 * ------------------------------------------------------------------ */
+ 
++	if (w_global.shortcut.curpos == NULL && wCommandKeysHandle(scr, &event->xkey, modifiers))
++		return;
++
+ 	if (w_global.shortcut.curpos != NULL) {
+ 		/*  Inside a chain: look for the next key among children */
+ 		if (event->xkey.keycode == wKeyBindings[WKBD_KEYCHAIN_CANCEL].keycode &&
+diff --git a/src/window.c b/src/window.c
+index 759fe9fd..5e60c648 100644
+--- a/src/window.c
++++ b/src/window.c
+@@ -69,6 +69,7 @@
+ #include "appicon.h"
+ #include "superfluous.h"
+ #include "rootmenu.h"
++#include "commandkeys.h"
+ #include "placement.h"
+ #include "misc.h"
+ #include "startup.h"
+@@ -2809,6 +2810,7 @@ void wWindowSetKeyGrabs(WWindow * wwin)
+ 	}
+ 
+ 	wRootMenuBindShortcuts(wwin->frame->core->window);
++	wCommandKeysGrab(wwin->frame->core->window);
+ }
+ 
+ void wWindowResetMouseGrabs(WWindow * wwin)
+-- 
+2.56.1
+

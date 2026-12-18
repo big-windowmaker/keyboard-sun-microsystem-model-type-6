@@ -1,0 +1,12 @@
+# Acento agudo e c fazem a cedilha (ç), também pela tecla Compose, para os
+# programas GTK, Qt e X11 que leem o ~/.XCompose. Copie para ~/.XCompose (se
+# você já tem um, acrescente só as linhas de baixo) e abra os programas de
+# novo. Os baseados no Chromium (navegadores, VSCodium, Electron) ignoram este
+# arquivo: no Big WindowMaker, o wlmaker resolve isso (Keyboard.AcuteCedilla).
+include "%L"
+<dead_acute> <c> : "ç" ccedilla
+<dead_acute> <C> : "Ç" Ccedilla
+<Multi_key> <dead_acute> <c> : "ç" ccedilla
+<Multi_key> <dead_acute> <C> : "Ç" Ccedilla
+<Multi_key> <apostrophe> <c> : "ç" ccedilla
+<Multi_key> <apostrophe> <C> : "Ç" Ccedilla

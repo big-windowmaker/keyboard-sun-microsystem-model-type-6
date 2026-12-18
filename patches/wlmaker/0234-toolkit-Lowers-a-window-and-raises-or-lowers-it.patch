@@ -1,0 +1,214 @@
+From ac215f069cbe6afb344f8c0304a0a088dbb6e901 Mon Sep 17 00:00:00 2001
+From: ruscher <rruscher@gmail.com>
+Date: Thu, 17 Dec 2026 00:14:55 -0300
+Subject: [PATCH 234/235] toolkit: Lowers a window, and raises or lowers it
+
+The counterparts for WindowLower, that was not implemented, and for Window
+Maker's RaiseLowerKey: A window atop the others goes below them, any other
+comes to the top. The activated window remains. A full-screen window above
+all the others does not count as the top: Another window at the top still
+goes below.
+---
+ include/toolkit/container.h | 11 +++++
+ include/toolkit/workspace.h | 16 +++++++
+ src/toolkit/container.c     | 25 +++++++++++
+ src/toolkit/workspace.c     | 87 +++++++++++++++++++++++++++++++++++++
+ 4 files changed, 139 insertions(+)
+
+diff --git a/include/toolkit/container.h b/include/toolkit/container.h
+index d19b90c7..888f5c98 100644
+--- a/include/toolkit/container.h
++++ b/include/toolkit/container.h
+@@ -164,6 +164,17 @@ void wlmtk_container_raise_element_to_top(
+     wlmtk_container_t *container_ptr,
+     wlmtk_element_t *element_ptr);
+ 
++/**
++ * Lowers `element_ptr` to the bottom of the container. The counterpart to
++ * @ref wlmtk_container_raise_element_to_top.
++ *
++ * @param container_ptr
++ * @param element_ptr
++ */
++void wlmtk_container_lower_element_to_bottom(
++    wlmtk_container_t *container_ptr,
++    wlmtk_element_t *element_ptr);
++
+ /**
+  * Requests that `element_ptr` be given pointer focus from `container_ptr`.
+  *
+diff --git a/include/toolkit/workspace.h b/include/toolkit/workspace.h
+index ad026126..48397562 100644
+--- a/include/toolkit/workspace.h
++++ b/include/toolkit/workspace.h
+@@ -376,6 +376,22 @@ void wlmtk_workspace_activate_previous_window(
+ void wlmtk_workspace_activate_next_window(
+     wlmtk_workspace_t *workspace_ptr);
+ 
++/**
++ * Lowers `window_ptr`: Will show it below all other windows. It stays
++ * activated, if it was. A fullscreen window is not lowered.
++ */
++void wlmtk_workspace_lower_window(
++    wlmtk_workspace_t *workspace_ptr,
++    wlmtk_window_t *window_ptr);
++
++/**
++ * Lowers `window_ptr` if it is atop all other visible windows, and raises it
++ * otherwise. As Window Maker's RaiseLowerKey.
++ */
++void wlmtk_workspace_raise_lower_window(
++    wlmtk_workspace_t *workspace_ptr,
++    wlmtk_window_t *window_ptr);
++
+ /**
+  * Raises `window_ptr`: Will show it atop all other windows. A minimized
+  * window is restored.
+diff --git a/src/toolkit/container.c b/src/toolkit/container.c
+index a00879e7..39e4f89f 100644
+--- a/src/toolkit/container.c
++++ b/src/toolkit/container.c
+@@ -279,6 +279,31 @@ void wlmtk_container_raise_element_to_top(
+     wlmtk_container_invalidate_layout(container_ptr);
+ }
+ 
++/* ------------------------------------------------------------------------- */
++void wlmtk_container_lower_element_to_bottom(
++    wlmtk_container_t *container_ptr,
++    wlmtk_element_t *element_ptr)
++{
++    BS_ASSERT(element_ptr->parent_container_ptr == container_ptr);
++
++    // Already at the bottom? Nothing to do.
++    if (wlmtk_dlnode_from_element(element_ptr) ==
++        container_ptr->elements.tail_ptr) return;
++
++    bs_dllist_remove(
++        &container_ptr->elements,
++        wlmtk_dlnode_from_element(element_ptr));
++    bs_dllist_push_back(
++        &container_ptr->elements,
++        wlmtk_dlnode_from_element(element_ptr));
++
++    if (NULL != element_ptr->wlr_scene_node_ptr) {
++        wlr_scene_node_lower_to_bottom(element_ptr->wlr_scene_node_ptr);
++    }
++
++    wlmtk_container_invalidate_layout(container_ptr);
++}
++
+ /* ------------------------------------------------------------------------- */
+ bool wlmtk_container_request_pointer_focus(
+     wlmtk_container_t *container_ptr,
+diff --git a/src/toolkit/workspace.c b/src/toolkit/workspace.c
+index 8a3ed0ff..e3e4af7c 100644
+--- a/src/toolkit/workspace.c
++++ b/src/toolkit/workspace.c
+@@ -960,6 +960,47 @@ void wlmtk_workspace_raise_window(
+                                          wlmtk_window_element(window_ptr));
+ }
+ 
++/* ------------------------------------------------------------------------- */
++void wlmtk_workspace_lower_window(
++    wlmtk_workspace_t *workspace_ptr,
++    wlmtk_window_t *window_ptr)
++{
++    BS_ASSERT(workspace_ptr == wlmtk_window_get_workspace(window_ptr));
++    if (wlmtk_window_element(window_ptr)->parent_container_ptr !=
++        &workspace_ptr->window_container) return;
++
++    bs_dllist_remove(&workspace_ptr->windows,
++                     wlmtk_dlnode_from_window(window_ptr));
++    bs_dllist_push_back(&workspace_ptr->windows,
++                        wlmtk_dlnode_from_window(window_ptr));
++    wlmtk_container_lower_element_to_bottom(&workspace_ptr->window_container,
++                                            wlmtk_window_element(window_ptr));
++}
++
++/* ------------------------------------------------------------------------- */
++void wlmtk_workspace_raise_lower_window(
++    wlmtk_workspace_t *workspace_ptr,
++    wlmtk_window_t *window_ptr)
++{
++    // The top among the windows that can be raised and lowered: A
++    // full-screen window above them all does not count.
++    wlmtk_window_t *top_ptr = NULL;
++    for (bs_dllist_node_t *dlnode_ptr =
++             workspace_ptr->window_container.elements.head_ptr;
++         NULL != dlnode_ptr && NULL == top_ptr;
++         dlnode_ptr = dlnode_ptr->next_ptr) {
++        wlmtk_element_t *element_ptr = wlmtk_element_from_dlnode(dlnode_ptr);
++        if (element_ptr->visible) {
++            top_ptr = wlmtk_window_from_element(element_ptr);
++        }
++    }
++    if (window_ptr == top_ptr) {
++        wlmtk_workspace_lower_window(workspace_ptr, window_ptr);
++    } else {
++        wlmtk_workspace_raise_window(workspace_ptr, window_ptr);
++    }
++}
++
+ /* ------------------------------------------------------------------------- */
+ void wlmtk_workspace_minimize_window(
+     wlmtk_workspace_t *workspace_ptr,
+@@ -2633,6 +2674,25 @@ void test_activate_cycling(bs_test_t *test_ptr)
+     BS_TEST_VERIFY_EQ(
+         test_ptr, wlmtk_dlnode_from_window(w1), windows_ptr->head_ptr);
+ 
++    // Raise & lower: At the top, goes to the bottom. Else, comes to the top.
++    // The activated window remains.
++    wlmtk_window_t *activated_ptr = wlmtk_workspace_get_activated_window(
++        ws_ptr);
++    wlmtk_workspace_raise_lower_window(ws_ptr, w1);
++    BS_TEST_VERIFY_EQ(
++        test_ptr, wlmtk_dlnode_from_window(w1), windows_ptr->tail_ptr);
++    BS_TEST_VERIFY_EQ(
++        test_ptr,
++        wlmtk_dlnode_from_element(wlmtk_window_element(w1)),
++        ws_ptr->window_container.elements.tail_ptr);
++    BS_TEST_VERIFY_EQ(
++        test_ptr, activated_ptr, wlmtk_workspace_get_activated_window(ws_ptr));
++    wlmtk_workspace_raise_lower_window(ws_ptr, w1);
++    BS_TEST_VERIFY_EQ(
++        test_ptr, wlmtk_dlnode_from_window(w1), windows_ptr->head_ptr);
++    BS_TEST_VERIFY_EQ(
++        test_ptr, activated_ptr, wlmtk_workspace_get_activated_window(ws_ptr));
++
+     wlmtk_workspace_unmap_window(ws_ptr, w3);
+     wlmtk_workspace_unmap_window(ws_ptr, w2);
+     wlmtk_workspace_unmap_window(ws_ptr, w1);
+@@ -3523,6 +3583,33 @@ void test_fullscreen_stacking(bs_test_t *test_ptr)
+     BS_TEST_VERIFY_EQ(
+         test_ptr, fs_ptr, wlmtk_window_element(w1)->parent_container_ptr);
+ 
++    // w4: Also on o2, above w3. Raise & lower takes it to the bottom: The
++    // full-screen w1, above both, does not count as the top.
++    wlmtk_fake_element_t *fe4_ptr = wlmtk_fake_element_create();
++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, fe4_ptr);
++    wlmtk_fake_element_set_dimensions(fe4_ptr, 100, 100);
++    wlmtk_window_t *w4 = wlmtk_test_window_create(&fe4_ptr->element);
++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, w4);
++    wlmtk_workspace_map_window_with_hint(ws_ptr, w4, &hint);
++    BS_TEST_VERIFY_EQ(
++        test_ptr, fs_ptr, wlmtk_window_element(w1)->parent_container_ptr);
++    BS_TEST_VERIFY_EQ(
++        test_ptr,
++        wlmtk_dlnode_from_element(wlmtk_window_element(w4)),
++        wc_ptr->elements.head_ptr);
++    wlmtk_workspace_raise_lower_window(ws_ptr, w4);
++    BS_TEST_VERIFY_EQ(
++        test_ptr,
++        wlmtk_dlnode_from_element(wlmtk_window_element(w4)),
++        wc_ptr->elements.tail_ptr);
++    wlmtk_workspace_raise_lower_window(ws_ptr, w4);
++    BS_TEST_VERIFY_EQ(
++        test_ptr,
++        wlmtk_dlnode_from_element(wlmtk_window_element(w4)),
++        wc_ptr->elements.head_ptr);
++    wlmtk_workspace_unmap_window(ws_ptr, w4);
++    wlmtk_window_destroy(w4);
++
+     // Unmap w3: The fullscreen w1 is the topmost window, gets activated.
+     wlmtk_workspace_unmap_window(ws_ptr, w3);
+     BS_TEST_VERIFY_TRUE(test_ptr, wlmtk_window_is_activated(w1));
