@@ -116,7 +116,7 @@ fora.
 
 | Conjunto | Resultado |
 |---|---|
-| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 27 e 57 verificações, todas certas (eram 10, 26 e 56 antes da revisão) |
+| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 70 verificações, todas certas (eram 10, 26 e 56 antes das revisões) |
 | `tests/run.sh` inteiro | 91 certas e 1 falha, corrigida em seguida |
 | ShellCheck, lint de textos, catálogos | Sem erros |
 
@@ -154,14 +154,48 @@ código antigo, e falhou.
 | `AcuteCedilla` | O resultado da detecção do Chromium ficava guardado pelo número do processo, que se repete; Flatpak não era reconhecido | Sem cache; os arquivos são procurados na raiz do próprio processo | sim, sem o Flatpak |
 | `AcuteCedilla` | O acento guardado esperava a superfície antiga, que podia já não existir | Descartado quando o foco muda | não |
 | `WindowRaiseLower` | Com uma janela em tela cheia em outro monitor, a janela do topo nunca descia | A tela cheia não conta como topo | sim |
-| `CommandKeys` | Só o primeiro código de cada tecla era capturado; teclas fora do mapa na partida se perdiam; duas teclas seguradas ao mesmo tempo se atrapalhavam; sem `DetectableAutoRepeat`, o modo `Release` disparava a cada repetição | Todos os códigos, de novo a cada troca de mapa, estado por tecla e repetição reconhecida também sem a extensão; aviso quando a tecla tira um atalho ou o modo é inválido | não; compila sem avisos |
+| `CommandKeys` | Só o primeiro código de cada tecla era capturado; teclas fora do mapa na partida se perdiam; duas teclas seguradas ao mesmo tempo se atrapalhavam; sem `DetectableAutoRepeat`, o modo `Release` disparava a cada repetição | Até quatro códigos, de novo quando o teclado ou o layout muda, estado por tecla e repetição reconhecida também sem a extensão; aviso quando a tecla tira um atalho ou o modo é inválido | não |
 | `packages` | O `.SRCINFO` do `wlmaker` e do `windowmaker` não acompanhava o `PKGBUILD` | Gerado de novo | sim, no `tools/check.sh` do repositório keyboard-sun-microsystem-model-type-6 |
 
-Depois da revisão, os testes do wlmaker (30 de 30) passaram de novo com a
-árvore corrigida, e o `makepkg` aplicou todos os patches e conferiu as somas.
-O `tests/run.sh` inteiro também passou de novo (88 verificações), sem
-ShellCheck, Xvfb e `/dev/uinput` nesta estação: as partes que dependem deles
-ficam para o CI.
+### Segunda revisão
+
+Depois da publicação, três revisões independentes (wlmaker; Window Maker, CI
+e documentação; big-wm) acharam o seguinte. Todo teste novo desta tabela foi
+rodado também contra o código anterior, e falhou.
+
+| Onde | Problema | Correção | Teste |
+|---|---|---|---|
+| `big-wm-session.install` | `systemd-hwdb update` gravava `/etc/udev/hwdb.bin`, que passa a valer no lugar do `/usr/lib/udev/hwdb.bin` e esconde para sempre as atualizações do hwdb do sistema | `systemd-hwdb --usr update`, como o hook do systemd | sim |
+| `big-wm-app-key` | `native` no X11: o xdotool usa o XTEST com a janela em foco, o atalho do Window Maker pegava a tecla de novo e chamava o script sem fim | `big-wm-send-key`, por `XSendEvent` | sim, também num X de verdade |
+| `big-wm-keyboard undo` | Tirava atalhos iguais ao padrão que o usuário já tinha e punha os comandos de volume antigos mesmo onde não existiam | O `apply` anota o que pôs; o `undo` tira só isso | sim |
+| `big-wm-keyboard` | Um dicionário fechado na mesma linha da última entrada (`{"Logo+L" = LockScreen}`) fazia o script cair; um arquivo sem permissão de gravação também | Ordem estável das edições; o erro vira uma linha no diário | sim |
+| `big-wm-keyboard.sh` | O layout global era conferido só por layout e variante; o `setxkbmap` somava as opções às do servidor | Modelo e opções também; as do sistema no lugar | sim |
+| `big-wm-keyboard.sh` | Apagar o arquivo do Xorg não desfazia a Compose: a sessão a punha de novo | A sessão só põe as opções do Sun com o arquivo | sim |
+| `big-wm-app-key` | O leitor do `app-keys.conf` diferia do inih do wlmaker (`nome: valor`, linha recuada, `[seção] ; comentário`) | Mesmas regras; conferido com o inih compilado | sim |
+| `big-wm-media` | No X11, com o DDX da Intel (`HDMI1`) ou da AMD (`HDMI-A-0`), o brilho ia para outro monitor | O conector vem da EDID | sim |
+| `big-wm-media` | Um passo escrito enquanto a fila de brilho era levada podia se perder | Trava da fila | não |
+| `big-wm-lock` | Com a máquina carregada, a espera de 8 s pela outra chamada vencia e um segundo bloqueador abria | Espera até 30 s e, mesmo assim, só abre se nada estiver bloqueado | sim |
+| `wlmaker` | Atalhos da roda do mouse (como Ctrl+Alt+roda, zoom) valiam com a tela bloqueada | Nenhum atalho da roda no bloqueio | sim |
+| `wlmaker` | Com `bind_with_logo`, volume e brilho não valiam com a tela bloqueada | O Logo acrescentado não conta | sim |
+| `AcuteCedilla` | ´ num teclado ficava guardado enquanto se digitava no outro, e aparecia depois, fora de ordem | O acento guardado é do assento | sim |
+| `AcuteCedilla` | O aplicativo recebia a soltura do ´ e do c que nunca viu apertados | Não recebe | sim |
+| `AppKey` | Hyper, Meta e Level5 seguros iam junto com o atalho (Ctrl+Hyper+C) | Soltos pelo que fazem no mapa | sim |
+| `AppKey` | `all` não valia em `[default]` e `[desktop]` | Vale | sim |
+| `WindowRaiseLower` | A janela descia só se fosse a primeira da pilha inteira: com dois monitores, uma janela visível subia sem mudar nada | Como no Window Maker: desce se nada por cima a cobre | sim |
+| `app_keys` (teste) | O teste do Chromium falhava com `/tmp` sem execução | Usa o `TMPDIR` e pula esse caso se não puder executar | conferido num `/tmp` noexec |
+| `CommandKeys` | Depois do `xmodmap`, as teclas ficavam nos códigos antigos; com autorrepetição lenta (mais de 2 s) o modo Press rodava duas vezes; uma soltura perdida engolia o toque seguinte por 2 s | Os códigos seguem o `XkbMapNotify`; o limite vem da autorrepetição do servidor | teste isolado, fora do Window Maker |
+| `CommandKeys` | A mensagem do commit dizia que todos os códigos da tecla eram capturados | Até quatro, os da tecla sem Shift no primeiro grupo | não se aplica |
+| Documentação | Desfazer a Compose com uma `InputClass` em `/etc` não funciona (o Xorg lê o `/usr/share` depois); desfazer a lua falhava para quem instalou pelo `standalone/`; Props, Help e Copy prometiam mais do que fazem | Receitas e textos corrigidos | não se aplica |
+| CI | Um ShellCheck mais novo reprovava linhas antigas do big-wm, e o build dependia do `check`, então nunca rodava | Só reprovam avisos que o patch traz; os jobs são independentes; a suíte inteira do big-wm roda com o patch | no próprio CI |
+
+Depois das duas revisões, os testes do wlmaker (30 de 30) passaram com a
+árvore corrigida, sem nenhum aviso de compilação, e a `.SRCINFO` de cada
+pacote é a que o `makepkg` gera. O `tests/run.sh` inteiro passou (88
+verificações), sem ShellCheck, Xvfb e `/dev/uinput` nesta estação: as partes
+que dependem deles ficam para o CI. O `windowmaker` com o 0039 corrigido não
+pôde ser compilado aqui (falta o autoconf): os arquivos mudados passaram pelo
+compilador só na sintaxe, sem aviso novo, e a compilação com os testes fica
+para o CI.
 
 ## Roteiro com o teclado
 

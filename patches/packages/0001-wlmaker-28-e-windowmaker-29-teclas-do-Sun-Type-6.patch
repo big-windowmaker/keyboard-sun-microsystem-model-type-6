@@ -1,6 +1,6 @@
-From c5955dd0dfc57ce0fa8890c2fb22c0358d768ce8 Mon Sep 17 00:00:00 2001
+From 7f2cebc87dbb6b0901028e11721fe6b79899a926 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Fri, 18 Dec 2026 14:00:00 -0300
+Date: Fri, 18 Dec 2026 15:49:14 -0300
 Subject: [PATCH] wlmaker -28 e windowmaker -29: teclas do Sun Type 6
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -24,13 +24,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  README.md                                     |    4 +-
  windowmaker/.SRCINFO                          |    4 +-
- ...-CommandKeys-keys-that-run-a-command.patch |  595 ++++
+ ...-CommandKeys-keys-that-run-a-command.patch |  737 ++++
  windowmaker/PKGBUILD                          |   11 +-
  wlmaker/.SRCINFO                              |    6 +-
- ...ers-a-window-and-raises-or-lowers-it.patch |  214 ++
- ...-application-and-keymaps-by-keyboard.patch | 2988 +++++++++++++++++
- wlmaker/PKGBUILD                              |   21 +-
- 8 files changed, 3836 insertions(+), 7 deletions(-)
+ ...ers-a-window-and-raises-or-lowers-it.patch |  335 ++
+ ...-application-and-keymaps-by-keyboard.patch | 3645 +++++++++++++++++
+ wlmaker/PKGBUILD                              |   25 +-
+ 8 files changed, 4760 insertions(+), 7 deletions(-)
  create mode 100644 windowmaker/0039-CommandKeys-keys-that-run-a-command.patch
  create mode 100644 wlmaker/0234-toolkit-Lowers-a-window-and-raises-or-lowers-it.patch
  create mode 100644 wlmaker/0235-Function-keys-by-application-and-keymaps-by-keyboard.patch
@@ -51,7 +51,7 @@ index 6c25b85..bb1e07b 100644
  | [`wmpulsemixer/`](wmpulsemixer/PKGBUILD) | `wmpulsemixer` | `0.2.2-1` | O volume padrão do Dock: saída e microfone pelo PulseAudio/PipeWire. | Tag `0.2.2` do [polletfa/wmpulsemixer](https://github.com/polletfa/wmpulsemixer); 1 patch: espera o servidor de áudio, roda do mouse pelo volume real, menu de dispositivos sem efeito nos controles. |
  | [`wmake-zones/`](wmake-zones/PKGBUILD) | `wmake-zones` | `0.6.1-1` | Zonas, mosaico e Rolagem (scrollable tiling) de janelas nas duas sessões; no Wayland a Rolagem é uma faixa contínua, com visão geral, gestos e abas. Memória por modo, Ctrl+Alt para mover e o ladrilho do Dock com Z, M e R no estilo dos outros dockapps: serviço X11, dockapps, preferências e editor (GTK 3) e o núcleo que o `wlmaker` liga. | Tag `v0.6.1` do [big-windowmaker/wmake-zones](https://github.com/big-windowmaker/wmake-zones), sem patches. |
 diff --git a/windowmaker/.SRCINFO b/windowmaker/.SRCINFO
-index b3f5fca..72dd671 100644
+index b3f5fca..218b3cd 100644
 --- a/windowmaker/.SRCINFO
 +++ b/windowmaker/.SRCINFO
 @@ -1,7 +1,7 @@
@@ -75,16 +75,16 @@ index b3f5fca..72dd671 100644
  	sha256sums = 4ce97acaa387e7223872022205730716ce927a547bdac792be8a60c8f7b31b86
  	sha256sums = 19526d3a07606887c1158630376f8cfba6ff15e2d7231193c23e96d149d1f97d
  	sha256sums = 83163c8e7d00e8eb35f58aed3317c3731f2f7d5a23eb0e0b9409bc84ce214cf0
-+	sha256sums = 80612d0aa65b2744505f567d30679b0ef1880cd2c336d44bb9b5d42a31afcd11
++	sha256sums = 5c0ed993b09413dbf1f8d3a687e08b75a2b800fc81aa4d08d47bf41d18413957
  
  pkgname = windowmaker
 diff --git a/windowmaker/0039-CommandKeys-keys-that-run-a-command.patch b/windowmaker/0039-CommandKeys-keys-that-run-a-command.patch
 new file mode 100644
-index 0000000..8f43025
+index 0000000..32e588a
 --- /dev/null
 +++ b/windowmaker/0039-CommandKeys-keys-that-run-a-command.patch
-@@ -0,0 +1,595 @@
-+From 1ed881456b441d5cdb9402b8959d6e17c6a68e93 Mon Sep 17 00:00:00 2001
+@@ -0,0 +1,737 @@
++From 73df2a5442f94cfddf496af945a3c01b7498b0cc Mon Sep 17 00:00:00 2001
 +From: Rafael Ruscher <rruscher@gmail.com>
 +Date: Thu, 17 Dec 2026 00:40:59 -0300
 +Subject: [PATCH] CommandKeys: keys that run a command
@@ -95,32 +95,47 @@ index 0000000..8f43025
 +keyboard is free for the command to type into the focused window (Copy,
 +Undo... of a Sun keyboard, by application).
 +
-+Every keycode with the keysym is grabbed (XF86AudioPlay is on three with
-+evdev), and the keycodes are looked up again when the keymap changes.
++Up to four keycodes that have the keysym unshifted in the first group are
++grabbed (XF86AudioPlay is on three with evdev), or else the one
++XKeysymToKeycode() gives, with the modifiers written: "exclam" grabs a
++plain "1".  The keycodes are looked up again when the keyboard or layout
++changes (setxkbmap, another keyboard), and when xmodmap moves keysyms:
++XkbMapNotify is selected for its keysyms detail only, a burst of them is
++waited on to settle, and the frames are grabbed again only if the
++keycodes of a command key changed.  The other shortcuts still follow only
++a new keyboard.
++
 +Each key keeps its own state, so two keys pressed together both run.
 +Keys held are told from keys pressed again with detectable auto-repeat,
 +or by the release and press of the same time where the server lacks it.
++A press of a key that is down is an auto-repeat only if it comes by the
++auto-repeat delay (the interval, once repeating) plus 250 ms, as
++XkbGetAutoRepeatRate() gives them on each new press.  So a slow
++auto-repeat (xset r rate 3000) does not run the command twice, and a
++release that is lost (the frame unmapped, a menu took it) costs only a
++press that close.
 +
 +Windows with "Do not bind keyboard shortcuts" are not grabbed: they get
 +these keys as they come.
 +---
-+ NEWS              |  22 ++++
++ NEWS              |  26 +++
 + po/Makefile.am    |   1 +
 + src/Makefile.am   |   2 +
-+ src/commandkeys.c | 319 ++++++++++++++++++++++++++++++++++++++++++++++
-+ src/commandkeys.h |  53 ++++++++
-+ src/defaults.c    |  24 ++++
-+ src/event.c       |  10 ++
++ src/commandkeys.c | 413 ++++++++++++++++++++++++++++++++++++++++++++++
++ src/commandkeys.h |  58 +++++++
++ src/defaults.c    |  24 +++
++ src/event.c       |  14 ++
++ src/screen.c      |   5 +
 + src/window.c      |   2 +
-+ 8 files changed, 433 insertions(+)
++ 9 files changed, 545 insertions(+)
 + create mode 100644 src/commandkeys.c
 + create mode 100644 src/commandkeys.h
 +
 +diff --git a/NEWS b/NEWS
-+index ec591c98..953b636a 100644
++index ec591c98..bcaab425 100644
 +--- a/NEWS
 ++++ b/NEWS
-+@@ -3,6 +3,28 @@ NEWS for veteran Window Maker users
++@@ -3,6 +3,32 @@ NEWS for veteran Window Maker users
 + 
 + -- 0.97.0
 + 
@@ -142,7 +157,11 @@ index 0000000..8f43025
 ++runs when the key is released: the command can then type into the focused
 ++window. ":RaiseLower" raises or lowers the focused window.
 ++A key that is on several keycodes (the play key of a headset and of a
-++keyboard) runs the command from all of them, also after the keymap changes.
+++keyboard) runs the command from up to four of them, those where it is
+++unshifted in the first group, also after the keyboard, the layout or the
+++keymap changes (another keyboard, setxkbmap, xmodmap). A keysym found only
+++with Shift is its key without it ("exclam" is a plain "1"), unless Shift+
+++is written.
 ++A command key hides a shortcut on the same key, with a warning.
 ++
 ++
@@ -176,10 +195,10 @@ index 0000000..8f43025
 + 	screen.c \
 +diff --git a/src/commandkeys.c b/src/commandkeys.c
 +new file mode 100644
-+index 00000000..eb8ed143
++index 00000000..d86d3d00
 +--- /dev/null
 ++++ b/src/commandkeys.c
-+@@ -0,0 +1,319 @@
++@@ -0,0 +1,413 @@
 ++/*
 ++ *  Window Maker window manager
 ++ *
@@ -217,12 +236,18 @@ index 0000000..8f43025
 ++#include "startup.h"
 ++#include "xmodifier.h"
 ++#include "keytree.h"
+++#include "screen.h"
 ++#include "commandkeys.h"
 ++
 ++/* Least time between two runs while the key is held */
 ++#define REPEAT_MSEC 100
-++/* No auto-repeat is that slow: the key was released in the meantime */
-++#define LOST_RELEASE_MSEC 2000
+++/* How late an auto-repeat may come; later, the key was released in the meantime */
+++#define REPEAT_MARGIN_MSEC 250
+++/* Auto-repeat delay and interval of the X server, where XKB does not tell them */
+++#define DEFAULT_REPEAT_DELAY 660
+++#define DEFAULT_REPEAT_INTERVAL 40
+++/* Keymap changes come in bursts (xmodmap makes one per line): wait for the last */
+++#define KEYMAP_SETTLE_MSEC 200
 ++/* Keycodes of one keysym (XF86AudioPlay is on 172, 208 and 215 with evdev) */
 ++#define MAX_KEYCODES 4
 ++
@@ -244,12 +269,21 @@ index 0000000..8f43025
 ++	KeyCode down;
 ++	Time seen;
 ++	Time run;
+++	/* It was seen again since it went down: the next auto-repeat is an interval away */
+++	Bool repeated;
 ++} CommandKey;
 ++
 ++static CommandKey *commandKeys = NULL;
 ++
 ++/* False if the server reports auto-repeat as KeyRelease + KeyPress pairs */
 ++static Bool detectableAutoRepeat = False;
+++
+++/* Auto-repeat of the keyboard, read again on every new press (xset r rate) */
+++static unsigned int repeatDelay = DEFAULT_REPEAT_DELAY;
+++static unsigned int repeatInterval = DEFAULT_REPEAT_INTERVAL;
+++
+++/* Keymap changes are waited on to settle */
+++static WMHandlerID keymapTimer = NULL;
 ++
 ++/* The keys were compared to the shortcuts since they were set */
 ++static Bool conflictsChecked = False;
@@ -295,16 +329,21 @@ index 0000000..8f43025
 ++}
 ++
 ++/*
-++ * All the keycodes that have the keysym unshifted, or else the one
-++ * XKeysymToKeycode() gives. Not on this keyboard: fine, the list is for
-++ * several of them, and it is looked up again when the keymap changes.
+++ * The keycodes that have the keysym unshifted in the first group (up to
+++ * MAX_KEYCODES), or else the one XKeysymToKeycode() gives: a keysym only on
+++ * a shifted level is then grabbed on its key with the modifiers given, so
+++ * "exclam" is a plain "1" on a US keyboard. Not on this keyboard: fine, the
+++ * list is for several of them, and it is looked up again when the keymap
+++ * changes. True if the keycodes are not the ones the key had.
 ++ */
-++static void findKeycodes(CommandKey *key, const KeySym *map, int min_kc, int max_kc, int per)
+++static Bool findKeycodes(CommandKey *key, const KeySym *map, int min_kc, int max_kc, int per)
 ++{
+++	KeyCode old[MAX_KEYCODES];
+++	int nold = key->nkeycodes;
 ++	int kc;
 ++
+++	memcpy(old, key->keycodes, sizeof(old));
 ++	key->nkeycodes = 0;
-++	key->down = 0;
 ++	if (map) {
 ++		for (kc = min_kc; kc <= max_kc && key->nkeycodes < MAX_KEYCODES; kc++)
 ++			if (map[(kc - min_kc) * per] == key->keysym)
@@ -315,21 +354,62 @@ index 0000000..8f43025
 ++		if (kc != 0)
 ++			key->keycodes[key->nkeycodes++] = kc;
 ++	}
+++	if (key->nkeycodes == nold && memcmp(old, key->keycodes, nold * sizeof(KeyCode)) == 0)
+++		return False;
+++	key->down = 0;
+++	return True;
 ++}
 ++
-++/* Look the keycodes up again. Grabs are left to the caller. */
-++void wCommandKeysUpdateKeycodes(void)
+++Bool wCommandKeysUpdateKeycodes(void)
 ++{
 ++	CommandKey *ptr;
 ++	KeySym *map;
 ++	int min_kc, max_kc, per = 0;
+++	Bool changed = False;
 ++
 ++	XDisplayKeycodes(dpy, &min_kc, &max_kc);
 ++	map = XGetKeyboardMapping(dpy, min_kc, max_kc - min_kc + 1, &per);
 ++	for (ptr = commandKeys; ptr; ptr = ptr->next)
-++		findKeycodes(ptr, map, min_kc, max_kc, per);
+++		if (findKeycodes(ptr, map, min_kc, max_kc, per))
+++			changed = True;
 ++	if (map)
 ++		XFree(map);
+++	return changed;
+++}
+++
+++/* The grabs of every frame again, as when the keys are set */
+++static void regrabFrames(void)
+++{
+++	int j;
+++
+++	for (j = 0; j < w_global.screen_count; j++) {
+++		WScreen *scr = wScreenWithNumber(j);
+++		WWindow *wwin;
+++
+++		for (wwin = scr->focused_window; wwin != NULL; wwin = wwin->prev) {
+++			XUngrabKey(dpy, AnyKey, AnyModifier, wwin->frame->core->window);
+++			if (!WFLAGP(wwin, no_bind_keys))
+++				wWindowSetKeyGrabs(wwin);
+++		}
+++	}
+++}
+++
+++static void keymapSettled(void *data)
+++{
+++	(void) data;
+++
+++	keymapTimer = NULL;
+++	if (wCommandKeysUpdateKeycodes())
+++		regrabFrames();
+++}
+++
+++void wCommandKeysKeymapChanged(void)
+++{
+++	if (!commandKeys)
+++		return;
+++	if (keymapTimer)
+++		WMDeleteTimerHandler(keymapTimer);
+++	keymapTimer = WMAddTimerHandler(KEYMAP_SETTLE_MSEC, keymapSettled, NULL);
 ++}
 ++
 ++static Bool hasKeycode(const CommandKey *key, KeyCode keycode)
@@ -352,6 +432,33 @@ index 0000000..8f43025
 ++	XPeekEvent(dpy, &next);
 ++	return next.type == KeyPress && next.xkey.keycode == event->keycode
 ++		&& next.xkey.time == event->time;
+++}
+++
+++/* The auto-repeat that will come while a key just pressed is held */
+++static void readRepeatRate(void)
+++{
+++	unsigned int delay, interval;
+++
+++	if (XkbGetAutoRepeatRate(dpy, XkbUseCoreKbd, &delay, &interval)) {
+++		repeatDelay = delay;
+++		repeatInterval = interval;
+++	}
+++}
+++
+++/*
+++ * A press of a key that is down is an auto-repeat if it is not much later
+++ * than one is due: the delay after the press, the interval after an
+++ * auto-repeat. Later, the release was lost (the grab window was unmapped, or
+++ * a menu took it) and the key was pressed again. Earlier is not told apart:
+++ * auto-repeat may come from the client of a VNC or nested server, at its
+++ * own rate.
+++ */
+++static Bool isAutoRepeat(const CommandKey *key, Time time)
+++{
+++	unsigned int due = key->repeated ? repeatInterval : repeatDelay;
+++
+++	/* server time is 32 bits: it wraps around after 49 days */
+++	return (unsigned int) (time - key->seen) <= due + REPEAT_MARGIN_MSEC;
 ++}
 ++
 ++void wCommandKeysSet(WMPropList *dict)
@@ -484,10 +591,14 @@ index 0000000..8f43025
 ++	if (!ptr)
 ++		return False;
 ++
-++	if (ptr->down == event->keycode && event->time - ptr->seen < LOST_RELEASE_MSEC) {
+++	if (ptr->down == event->keycode && isAutoRepeat(ptr, event->time)) {
 ++		ptr->seen = event->time;
-++		if (ptr->mode != RUN_REPEATED || event->time - ptr->run < REPEAT_MSEC)
-++			return True;
+++		ptr->repeated = True;
+++		if (ptr->mode == RUN_REPEATED && event->time - ptr->run >= REPEAT_MSEC) {
+++			ptr->run = event->time;
+++			runCommand(scr, ptr->command);
+++		}
+++		return True;
 ++	}
 ++	/* One key is down once: not also with the modifiers it had before */
 ++	for (other = commandKeys; other; other = other->next)
@@ -495,16 +606,18 @@ index 0000000..8f43025
 ++			other->down = 0;
 ++	ptr->down = event->keycode;
 ++	ptr->seen = ptr->run = event->time;
+++	ptr->repeated = False;
+++	readRepeatRate();
 ++	if (ptr->mode != RUN_ON_RELEASE)
 ++		runCommand(scr, ptr->command);
 ++	return True;
 ++}
 +diff --git a/src/commandkeys.h b/src/commandkeys.h
 +new file mode 100644
-+index 00000000..7165a951
++index 00000000..a963e95e
 +--- /dev/null
 ++++ b/src/commandkeys.h
-+@@ -0,0 +1,53 @@
++@@ -0,0 +1,58 @@
 ++/*
 ++ *  Window Maker window manager
 ++ *
@@ -548,8 +661,13 @@ index 0000000..8f43025
 ++/* Replace the keys by those of the dictionary. Grabs are left to the caller. */
 ++void wCommandKeysSet(WMPropList *dict);
 ++
-++/* Look the keycodes up again after a keymap change. Grabs are left to the caller. */
-++void wCommandKeysUpdateKeycodes(void);
+++/* Look the keycodes up again after a new keyboard. Grabs are left to the caller.
+++ * True if they changed. */
+++Bool wCommandKeysUpdateKeycodes(void);
+++
+++/* The keysyms of the keycodes changed (xmodmap): soon look the keycodes up
+++ * again, and grab them if they changed */
+++void wCommandKeysKeymapChanged(void);
 ++
 ++/* Grab the keys on a window's frame */
 ++void wCommandKeysGrab(Window window);
@@ -615,7 +733,7 @@ index 0000000..8f43025
 + {
 + 	WMPropList *array = tdata;
 +diff --git a/src/event.c b/src/event.c
-+index a6bd287c..e8e1c9ed 100644
++index a6bd287c..cddfdf65 100644
 +--- a/src/event.c
 ++++ b/src/event.c
 +@@ -68,6 +68,7 @@
@@ -637,7 +755,7 @@ index 0000000..8f43025
 + 	case MotionNotify:
 + 		handleMotionNotify(event);
 + 		break;
-+@@ -597,6 +602,8 @@ static void handleExtensions(XEvent * event)
++@@ -597,10 +602,16 @@ static void handleExtensions(XEvent * event)
 + 			int j;
 + 			WScreen *scr;
 + 
@@ -646,7 +764,15 @@ index 0000000..8f43025
 + 			for (j = 0; j < w_global.screen_count; j++) {
 + 				scr = wScreenWithNumber(j);
 + 				wReadKeybindings(scr, w_global.domain.wmaker->dictionary);
-+@@ -2212,6 +2219,9 @@ static void handleKeyPress(XEvent * event)
++ 			}
+++		} else if (xkb_type == XkbMapNotify) {
+++			/* xmodmap: only CommandKeys follow it, the shortcuts keep their keycodes */
+++			if (xkbevent->map.changed & XkbKeySymsMask)
+++				wCommandKeysKeymapChanged();
++ 		}
++ #ifdef KEEP_XKB_LOCK_STATUS
++ 		else {
++@@ -2212,6 +2223,9 @@ static void handleKeyPress(XEvent * event)
 + 	 * NULL means we are at the root (idle).                              *
 + 	 * ------------------------------------------------------------------ */
 + 
@@ -656,6 +782,22 @@ index 0000000..8f43025
 + 	if (w_global.shortcut.curpos != NULL) {
 + 		/*  Inside a chain: look for the next key among children */
 + 		if (event->xkey.keycode == wKeyBindings[WKBD_KEYCHAIN_CANCEL].keycode &&
++diff --git a/src/screen.c b/src/screen.c
++index a9bcedb9..6332e90c 100644
++--- a/src/screen.c
+++++ b/src/screen.c
++@@ -670,6 +670,11 @@ WScreen *wScreenInit(int screen_number)
++ 		XkbSelectEvents(dpy, XkbUseCoreKbd, XkbNewKeyboardNotifyMask, XkbNewKeyboardNotifyMask);
++ #endif				/* KEEP_XKB_LOCK_STATUS */
++ 
+++	/* Keysyms moved to other keycodes (xmodmap), for CommandKeys. Only that
+++	 * detail: Xlib selects the others for itself. */
+++	if (w_global.xext.xkb.supported)
+++		XkbSelectEventDetails(dpy, XkbUseCoreKbd, XkbMapNotify, XkbKeySymsMask, XkbKeySymsMask);
+++
++ #ifdef USE_RANDR
++ 	if (w_global.xext.randr.supported)
++ 		XRRSelectInput(dpy, scr->root_win,
 +diff --git a/src/window.c b/src/window.c
 +index 759fe9fd..5e60c648 100644
 +--- a/src/window.c
@@ -680,7 +822,7 @@ index 0000000..8f43025
 +2.56.1
 +
 diff --git a/windowmaker/PKGBUILD b/windowmaker/PKGBUILD
-index 579c96e..d0d1f6a 100644
+index 579c96e..3b4162e 100644
 --- a/windowmaker/PKGBUILD
 +++ b/windowmaker/PKGBUILD
 @@ -19,7 +19,7 @@ pkgname=windowmaker
@@ -706,7 +848,7 @@ index 579c96e..d0d1f6a 100644
              '19526d3a07606887c1158630376f8cfba6ff15e2d7231193c23e96d149d1f97d'
 -            '83163c8e7d00e8eb35f58aed3317c3731f2f7d5a23eb0e0b9409bc84ce214cf0')
 +            '83163c8e7d00e8eb35f58aed3317c3731f2f7d5a23eb0e0b9409bc84ce214cf0'
-+            '80612d0aa65b2744505f567d30679b0ef1880cd2c336d44bb9b5d42a31afcd11')
++            '5c0ed993b09413dbf1f8d3a687e08b75a2b800fc81aa4d08d47bf41d18413957')
  
  prepare() {
    cd wmaker
@@ -723,7 +865,7 @@ index 579c96e..d0d1f6a 100644
    # sed que o Arch faz na 0.96.0 não é necessário aqui.
  
 diff --git a/wlmaker/.SRCINFO b/wlmaker/.SRCINFO
-index 3b661eb..81888df 100644
+index 3b661eb..e4900a0 100644
 --- a/wlmaker/.SRCINFO
 +++ b/wlmaker/.SRCINFO
 @@ -1,7 +1,7 @@
@@ -748,33 +890,32 @@ index 3b661eb..81888df 100644
  	sha256sums = 014809c902189690c5ff5ca79f8fce0ce85e2d7f7f48728f767a931f047f2c1b
  	sha256sums = 1338af3b410c1472fb5ade4bd1e0531dfa7d54bf6d97e62a2409bc8633cdd4e4
  	sha256sums = 96a599d75c5f0b22ab5905574188663833c4e2bc90f308f179098f4d5fb1f7f1
-+	sha256sums = 6623c9a80f0678ba30b7102e4c5d3563d0c762df706d20f293371294cbdb3cee
-+	sha256sums = 052ee624335ffc95f6fd971f5e1624270807d791b894f0c6302a9f0b7a2b5d60
++	sha256sums = 4fa8593679efa10e3a45efb6c080f18a72df5f45caeeac790e838b9a865d931c
++	sha256sums = 0bbb46e7bf0e4b3d44f7fa2a23f65be82e2ef6771f304fa4835a4091f2416f59
  	sha256sums = 64abe5f8deb7d5dbe587c0459a6e8acb1e1e4bcf41deb3f0260eb83251af17cb
  	sha256sums = 14af6e01a2fd6f593e815d917a2185da0337d1e82070597abdb3938f8890b698
  	sha256sums = bd064e59e0608a9af1e70b95fb49697331d58088f09125d19023a1f48eabb7b5
 diff --git a/wlmaker/0234-toolkit-Lowers-a-window-and-raises-or-lowers-it.patch b/wlmaker/0234-toolkit-Lowers-a-window-and-raises-or-lowers-it.patch
 new file mode 100644
-index 0000000..de1951a
+index 0000000..a732882
 --- /dev/null
 +++ b/wlmaker/0234-toolkit-Lowers-a-window-and-raises-or-lowers-it.patch
-@@ -0,0 +1,214 @@
-+From ac215f069cbe6afb344f8c0304a0a088dbb6e901 Mon Sep 17 00:00:00 2001
+@@ -0,0 +1,335 @@
++From 74aa06890a0e5c766e4a2e7650eb87d500557d0a Mon Sep 17 00:00:00 2001
 +From: ruscher <rruscher@gmail.com>
 +Date: Thu, 17 Dec 2026 00:14:55 -0300
 +Subject: [PATCH 234/235] toolkit: Lowers a window, and raises or lowers it
 +
 +The counterparts for WindowLower, that was not implemented, and for Window
-+Maker's RaiseLowerKey: A window atop the others goes below them, any other
-+comes to the top. The activated window remains. A full-screen window above
-+all the others does not count as the top: Another window at the top still
-+goes below.
++Maker's RaiseLowerKey: As wRaiseLowerFrame does, a window comes to the top if
++another window above overlaps it, and goes below the others if none does. The
++activated window remains. A full-screen window above does not count.
 +---
-+ include/toolkit/container.h | 11 +++++
-+ include/toolkit/workspace.h | 16 +++++++
-+ src/toolkit/container.c     | 25 +++++++++++
-+ src/toolkit/workspace.c     | 87 +++++++++++++++++++++++++++++++++++++
-+ 4 files changed, 139 insertions(+)
++ include/toolkit/container.h |  11 +++
++ include/toolkit/workspace.h |  17 ++++
++ src/toolkit/container.c     |  25 +++++
++ src/toolkit/workspace.c     | 184 ++++++++++++++++++++++++++++++++++++
++ 4 files changed, 237 insertions(+)
 +
 +diff --git a/include/toolkit/container.h b/include/toolkit/container.h
 +index d19b90c7..888f5c98 100644
@@ -799,10 +940,10 @@ index 0000000..de1951a
 +  * Requests that `element_ptr` be given pointer focus from `container_ptr`.
 +  *
 +diff --git a/include/toolkit/workspace.h b/include/toolkit/workspace.h
-+index ad026126..48397562 100644
++index ad026126..badb030c 100644
 +--- a/include/toolkit/workspace.h
 ++++ b/include/toolkit/workspace.h
-+@@ -376,6 +376,22 @@ void wlmtk_workspace_activate_previous_window(
++@@ -376,6 +376,23 @@ void wlmtk_workspace_activate_previous_window(
 + void wlmtk_workspace_activate_next_window(
 +     wlmtk_workspace_t *workspace_ptr);
 + 
@@ -815,8 +956,9 @@ index 0000000..de1951a
 ++    wlmtk_window_t *window_ptr);
 ++
 ++/**
-++ * Lowers `window_ptr` if it is atop all other visible windows, and raises it
-++ * otherwise. As Window Maker's RaiseLowerKey.
+++ * Raises `window_ptr` if another visible window above overlaps it, and lowers
+++ * it otherwise. As Window Maker's RaiseLowerKey. Full-screen windows do not
+++ * count. A minimized window is restored.
 ++ */
 ++void wlmtk_workspace_raise_lower_window(
 ++    wlmtk_workspace_t *workspace_ptr,
@@ -862,10 +1004,10 @@ index 0000000..de1951a
 + bool wlmtk_container_request_pointer_focus(
 +     wlmtk_container_t *container_ptr,
 +diff --git a/src/toolkit/workspace.c b/src/toolkit/workspace.c
-+index 8a3ed0ff..e3e4af7c 100644
++index 8a3ed0ff..6319034a 100644
 +--- a/src/toolkit/workspace.c
 ++++ b/src/toolkit/workspace.c
-+@@ -960,6 +960,47 @@ void wlmtk_workspace_raise_window(
++@@ -960,6 +960,60 @@ void wlmtk_workspace_raise_window(
 +                                          wlmtk_window_element(window_ptr));
 + }
 + 
@@ -891,34 +1033,63 @@ index 0000000..de1951a
 ++    wlmtk_workspace_t *workspace_ptr,
 ++    wlmtk_window_t *window_ptr)
 ++{
-++    // The top among the windows that can be raised and lowered: A
-++    // full-screen window above them all does not count.
-++    wlmtk_window_t *top_ptr = NULL;
+++    BS_ASSERT(workspace_ptr == wlmtk_window_get_workspace(window_ptr));
+++    wlmtk_element_t *element_ptr = wlmtk_window_element(window_ptr);
+++    if (wlmtk_window_is_minimized(window_ptr) ||
+++        element_ptr->parent_container_ptr != &workspace_ptr->window_container) {
+++        wlmtk_workspace_raise_window(workspace_ptr, window_ptr);
+++        return;
+++    }
+++
+++    // As Window Maker's wRaiseLowerFrame: Raised if a window above overlaps
+++    // it, else lowered. A full-screen window does not count.
+++    struct wlr_box box = wlmtk_window_get_bounding_box(window_ptr);
 ++    for (bs_dllist_node_t *dlnode_ptr =
 ++             workspace_ptr->window_container.elements.head_ptr;
-++         NULL != dlnode_ptr && NULL == top_ptr;
+++         NULL != dlnode_ptr &&
+++             dlnode_ptr != wlmtk_dlnode_from_element(element_ptr);
 ++         dlnode_ptr = dlnode_ptr->next_ptr) {
-++        wlmtk_element_t *element_ptr = wlmtk_element_from_dlnode(dlnode_ptr);
-++        if (element_ptr->visible) {
-++            top_ptr = wlmtk_window_from_element(element_ptr);
+++        wlmtk_element_t *above_element_ptr =
+++            wlmtk_element_from_dlnode(dlnode_ptr);
+++        wlmtk_window_t *above_ptr = wlmtk_window_from_element(
+++            above_element_ptr);
+++        if (!above_element_ptr->visible ||
+++            wlmtk_window_is_fullscreen(above_ptr)) continue;
+++        struct wlr_box above_box = wlmtk_window_get_bounding_box(above_ptr);
+++        struct wlr_box intersection;
+++        if (wlr_box_intersection(&intersection, &box, &above_box)) {
+++            wlmtk_workspace_raise_window(workspace_ptr, window_ptr);
+++            return;
 ++        }
 ++    }
-++    if (window_ptr == top_ptr) {
-++        wlmtk_workspace_lower_window(workspace_ptr, window_ptr);
-++    } else {
-++        wlmtk_workspace_raise_window(workspace_ptr, window_ptr);
-++    }
+++    wlmtk_workspace_lower_window(workspace_ptr, window_ptr);
 ++}
 ++
 + /* ------------------------------------------------------------------------- */
 + void wlmtk_workspace_minimize_window(
 +     wlmtk_workspace_t *workspace_ptr,
-+@@ -2633,6 +2674,25 @@ void test_activate_cycling(bs_test_t *test_ptr)
++@@ -1885,6 +1939,7 @@ static void test_multi_output_reposition(bs_test_t *test_ptr);
++ static void test_output_windows(bs_test_t *test_ptr);
++ static void test_send(bs_test_t *test_ptr);
++ static void test_window_position(bs_test_t *test_ptr);
+++static void test_raise_lower(bs_test_t *test_ptr);
++ static void test_reposition(bs_test_t *test_ptr);
++ static void test_fullscreen_keeps_activation(bs_test_t *test_ptr);
++ static void test_fullscreen_stacking(bs_test_t *test_ptr);
++@@ -1915,6 +1970,7 @@ static const bs_test_case_t _wlmtk_workspace_test_cases[] = {
++     { 1, "output_windows", test_output_windows },
++     { 1, "send", test_send },
++     { 1, "window_position", test_window_position },
+++    { 1, "raise_lower", test_raise_lower },
++     { 1, "reposition", test_reposition },
++     { 1, "fullscreen_keeps_activation", test_fullscreen_keeps_activation },
++     { 1, "fullscreen_stacking", test_fullscreen_stacking },
++@@ -2633,6 +2689,23 @@ void test_activate_cycling(bs_test_t *test_ptr)
 +     BS_TEST_VERIFY_EQ(
 +         test_ptr, wlmtk_dlnode_from_window(w1), windows_ptr->head_ptr);
 + 
-++    // Raise & lower: At the top, goes to the bottom. Else, comes to the top.
-++    // The activated window remains.
+++    // Raise & lower: At the top, goes to the bottom. The activated window
+++    // remains. See test_raise_lower for raising.
 ++    wlmtk_window_t *activated_ptr = wlmtk_workspace_get_activated_window(
 ++        ws_ptr);
 ++    wlmtk_workspace_raise_lower_window(ws_ptr, w1);
@@ -930,21 +1101,110 @@ index 0000000..de1951a
 ++        ws_ptr->window_container.elements.tail_ptr);
 ++    BS_TEST_VERIFY_EQ(
 ++        test_ptr, activated_ptr, wlmtk_workspace_get_activated_window(ws_ptr));
-++    wlmtk_workspace_raise_lower_window(ws_ptr, w1);
+++    wlmtk_workspace_raise_window(ws_ptr, w1);
 ++    BS_TEST_VERIFY_EQ(
 ++        test_ptr, wlmtk_dlnode_from_window(w1), windows_ptr->head_ptr);
-++    BS_TEST_VERIFY_EQ(
-++        test_ptr, activated_ptr, wlmtk_workspace_get_activated_window(ws_ptr));
 ++
 +     wlmtk_workspace_unmap_window(ws_ptr, w3);
 +     wlmtk_workspace_unmap_window(ws_ptr, w2);
 +     wlmtk_workspace_unmap_window(ws_ptr, w1);
-+@@ -3523,6 +3583,33 @@ void test_fullscreen_stacking(bs_test_t *test_ptr)
++@@ -3030,6 +3103,89 @@ void test_window_position(bs_test_t *test_ptr)
++     wlr_output_layout_remove(c_ptr->wlr_output_layout_ptr, &o1);
++ }
++ 
+++/* ------------------------------------------------------------------------- */
+++/**
+++ * Raise & lower: Raises the window if one above overlaps it, else lowers it.
+++ * As Window Maker's wRaiseLowerFrame.
+++ */
+++void test_raise_lower(bs_test_t *test_ptr)
+++{
+++    struct _wlmtk_workspace_test_context *c_ptr = bs_test_context(test_ptr);
+++    wlmtk_workspace_t *ws_ptr = c_ptr->workspace_ptr;
+++    bs_dllist_t *elements_ptr = &ws_ptr->window_container.elements;
+++
+++    struct wlr_output o1 = { .width = 800, .height = 600, .scale = 1 };
+++    wlmtk_test_wlr_output_init(&o1);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(
+++        test_ptr,
+++        NULL,
+++        wlr_output_layout_add(c_ptr->wlr_output_layout_ptr, &o1, 0, 0));
+++    wlmtk_workspace_refresh_output_layout(ws_ptr);
+++
+++    // A and B overlap, C is apart. Mapped in that order: C, B, A from top.
+++    static const int pos[3][2] = { { 0, 0 }, { 50, 50 }, { 400, 0 } };
+++    wlmtk_fake_element_t *fe[3] = {};
+++    wlmtk_window_t *w[3] = {};
+++    for (int i = 0; i < 3; ++i) {
+++        fe[i] = wlmtk_fake_element_create();
+++        BS_TEST_VERIFY_NEQ(test_ptr, NULL, fe[i]);
+++        if (bs_test_failed(test_ptr)) break;
+++        wlmtk_fake_element_set_dimensions(fe[i], 100, 100);
+++        w[i] = wlmtk_test_window_create(&fe[i]->element);
+++        BS_TEST_VERIFY_NEQ(test_ptr, NULL, w[i]);
+++        if (bs_test_failed(test_ptr)) break;
+++        wlmtk_window_placement_hint_t hint = {
+++            .has_position = true, .x = pos[i][0], .y = pos[i][1] };
+++        wlmtk_workspace_map_window_with_hint(ws_ptr, w[i], &hint);
+++        WLMTK_TEST_VERIFY_WLRBOX_EQ(
+++            test_ptr, pos[i][0], pos[i][1], 100, 100,
+++            wlmtk_window_get_bounding_box(w[i]));
+++    }
+++
+++    if (!bs_test_failed(test_ptr)) {
+++        wlmtk_element_t *b_ptr = wlmtk_window_element(w[1]);
+++        wlmtk_window_t *activated_ptr = wlmtk_workspace_get_activated_window(
+++            ws_ptr);
+++        // Only C is above B, and does not overlap it: B is lowered.
+++        wlmtk_workspace_raise_lower_window(ws_ptr, w[1]);
+++        BS_TEST_VERIFY_EQ(
+++            test_ptr, wlmtk_dlnode_from_element(b_ptr), elements_ptr->tail_ptr);
+++        BS_TEST_VERIFY_EQ(
+++            test_ptr, wlmtk_dlnode_from_window(w[1]),
+++            wlmtk_workspace_get_windows_dllist(ws_ptr)->tail_ptr);
+++        // Now A is above B, and overlaps it: B is raised.
+++        wlmtk_workspace_raise_lower_window(ws_ptr, w[1]);
+++        BS_TEST_VERIFY_EQ(
+++            test_ptr, wlmtk_dlnode_from_element(b_ptr), elements_ptr->head_ptr);
+++        BS_TEST_VERIFY_EQ(
+++            test_ptr, wlmtk_dlnode_from_window(w[1]),
+++            wlmtk_workspace_get_windows_dllist(ws_ptr)->head_ptr);
+++        // At the top: Lowered.
+++        wlmtk_workspace_raise_lower_window(ws_ptr, w[1]);
+++        BS_TEST_VERIFY_EQ(
+++            test_ptr, wlmtk_dlnode_from_element(b_ptr), elements_ptr->tail_ptr);
+++        BS_TEST_VERIFY_EQ(
+++            test_ptr, activated_ptr,
+++            wlmtk_workspace_get_activated_window(ws_ptr));
+++
+++        // C, at the top and apart from all: Lowered.
+++        wlmtk_workspace_raise_lower_window(ws_ptr, w[2]);
+++        BS_TEST_VERIFY_EQ(
+++            test_ptr,
+++            wlmtk_dlnode_from_element(wlmtk_window_element(w[2])),
+++            elements_ptr->tail_ptr);
+++    }
+++
+++    for (int i = 0; i < 3; ++i) {
+++        if (NULL != w[i]) {
+++            wlmtk_workspace_unmap_window(ws_ptr, w[i]);
+++            wlmtk_window_destroy(w[i]);
+++        }
+++        if (NULL != fe[i]) wlmtk_element_destroy(&fe[i]->element);
+++    }
+++    wlr_output_layout_remove(c_ptr->wlr_output_layout_ptr, &o1);
+++}
+++
++ /* ------------------------------------------------------------------------- */
++ /** Tests size adjustment when maximized area changes. */
++ void test_reposition(bs_test_t *test_ptr)
++@@ -3523,6 +3679,34 @@ void test_fullscreen_stacking(bs_test_t *test_ptr)
 +     BS_TEST_VERIFY_EQ(
 +         test_ptr, fs_ptr, wlmtk_window_element(w1)->parent_container_ptr);
 + 
-++    // w4: Also on o2, above w3. Raise & lower takes it to the bottom: The
-++    // full-screen w1, above both, does not count as the top.
+++    // w4: Also on o2, above w3, that it overlaps. Raise & lower takes it to
+++    // the bottom: The full-screen w1, above both, does not count. Again, it
+++    // comes back above w3.
 ++    wlmtk_fake_element_t *fe4_ptr = wlmtk_fake_element_create();
 ++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, fe4_ptr);
 ++    wlmtk_fake_element_set_dimensions(fe4_ptr, 100, 100);
@@ -973,13 +1233,16 @@ index 0000000..de1951a
 +     // Unmap w3: The fullscreen w1 is the topmost window, gets activated.
 +     wlmtk_workspace_unmap_window(ws_ptr, w3);
 +     BS_TEST_VERIFY_TRUE(test_ptr, wlmtk_window_is_activated(w1));
++-- 
++2.56.1
++
 diff --git a/wlmaker/0235-Function-keys-by-application-and-keymaps-by-keyboard.patch b/wlmaker/0235-Function-keys-by-application-and-keymaps-by-keyboard.patch
 new file mode 100644
-index 0000000..118e6e4
+index 0000000..d64df71
 --- /dev/null
 +++ b/wlmaker/0235-Function-keys-by-application-and-keymaps-by-keyboard.patch
-@@ -0,0 +1,2988 @@
-+From f142429f066cf7fba4949c70a2a9ec3611d7f14f Mon Sep 17 00:00:00 2001
+@@ -0,0 +1,3645 @@
++From 46cdcca01c3238121128cad15236909707b5872c Mon Sep 17 00:00:00 2001
 +From: ruscher <rruscher@gmail.com>
 +Date: Thu, 17 Dec 2026 00:14:55 -0300
 +Subject: [PATCH 235/235] Function keys by application, and keymaps by keyboard
@@ -989,52 +1252,60 @@ index 0000000..118e6e4
 +- AppKey types the key combo that the focused application has for the
 +  key, by the rules of big-wm/app-keys.conf. For X11 windows, too. A
 +  section of the user's file adds its keys and patterns to the system's
-+  section of the same name.
++  section of the same name. The files are read again by
++  ReloadConfiguration.
 +- The combo's modifiers are typed by the keys the keymap has for them
 +  (ctrl:swapcaps and the likes), and a letter that the layout in effect
-+  lacks is typed from another layout.
++  lacks is typed from another layout. Other modifiers held are released
++  meanwhile, by what their keys set in the keymap: Hyper, Meta and Level5,
++  too.
 +- WindowRaise and WindowLower are implemented, and WindowRaiseLower added.
 +- Keyboard.Devices: A keymap for a particular keyboard, by its USB ID.
 +- Keyboard.AcuteCedilla: The acute accent and C give a cedilla in Chromium
 +  and Electron applications, that compose by a table of their own. Also in
 +  Flatpak and Snap. An accent held back is dropped when the focus changes.
++  It is the seat's: The C may come from another keyboard, as the client
++  would compose them. The client gets no release of a key held back.
 +- A key binding can repeat while the key is held (volume, brightness). Only
 +  for the keyboard whose key it is, and until the binding is not used.
 +- While locked, only the bindings for locking, the virtual terminals, the
-+  volume and the brightness run. The others went on behind the lock screen.
++  volume and the brightness run, also with Logo added to all bindings. No
++  wheel binding runs. The others went on behind the lock screen.
 +- XF86ScreenSaver can be bound: The lookup ignoring case gave the keysym
 +  XF86Screensaver, that no keyboard has.
 +---
-+ doc/config.md                                 |  22 +
++ doc/config.md                                 |  25 +
 + src/CMakeLists.txt                            |   3 +
-+ src/action.c                                  | 301 +++++++++++-
++ src/action.c                                  | 379 +++++++++-
 + src/action.h                                  |   4 +
-+ src/app_keys.c                                | 451 ++++++++++++++++++
-+ src/app_keys.h                                | 105 ++++
++ src/app_keys.c                                | 517 ++++++++++++++
++ src/app_keys.h                                | 112 +++
 + src/input/CMakeLists.txt                      |   2 +
-+ src/input/key_send.c                          | 431 +++++++++++++++++
-+ src/input/key_send.h                          | 112 +++++
-+ src/input/keyboard.c                          | 399 +++++++++++++++-
-+ src/input/keyboard.h                          |  54 +++
-+ src/input/manager.c                           | 305 +++++++++++-
-+ src/input/manager.h                           |  67 +++
++ src/input/key_send.c                          | 575 +++++++++++++++
++ src/input/key_send.h                          | 112 +++
++ src/input/keyboard.c                          | 671 +++++++++++++++++-
++ src/input/keyboard.h                          |  72 ++
++ src/input/manager.c                           | 313 +++++++-
++ src/input/manager.h                           |  70 ++
++ tests/data/app_keys/all/big-wm/app-keys.conf  |  12 +
 + .../data/app_keys/system/big-wm/app-keys.conf |  24 +
 + tests/data/app_keys/user/big-wm/app-keys.conf |   8 +
 + tests/input_test.c                            |   2 +
 + tests/wlmaker_test.c                          |   2 +
-+ 17 files changed, 2266 insertions(+), 26 deletions(-)
++ 18 files changed, 2878 insertions(+), 25 deletions(-)
 + create mode 100644 src/app_keys.c
 + create mode 100644 src/app_keys.h
 + create mode 100644 src/input/key_send.c
 + create mode 100644 src/input/key_send.h
++ create mode 100644 tests/data/app_keys/all/big-wm/app-keys.conf
 + create mode 100644 tests/data/app_keys/system/big-wm/app-keys.conf
 + create mode 100644 tests/data/app_keys/user/big-wm/app-keys.conf
 +
 +diff --git a/doc/config.md b/doc/config.md
-+index 05d42b31..c71fc932 100644
++index 05d42b31..6970d61c 100644
 +--- a/doc/config.md
 ++++ b/doc/config.md
-+@@ -46,6 +46,18 @@ will take precedence over the `XkbRMLVO` configuration.
++@@ -46,6 +46,19 @@ will take precedence over the `XkbRMLVO` configuration.
 +   * `Delay` (required): Delay before initiating repeats, in milliseconds.
 +   * `Rate` (required): Repeats per second, once `Delay` has expired.
 + 
@@ -1047,25 +1318,28 @@ index 0000000..118e6e4
 ++  their own. The first one that matches applies.
 ++  * `Match` (required): The USB device's `vendor:product` (`"0430:0005"`), or a
 ++    pattern for the device's name (`"ACME *"`).
-++  * `Model`, `Layout`, `Variant`: Replace the value of `XkbRMLVO`.
+++  * `Model`, `Layout`, `Variant`: Replace the value of `XkbRMLVO`. A `Layout`
+++    also drops the `Variant` of `XkbRMLVO`: It is for another layout.
 ++  * `AddOptions`: Options to add to these of `XkbRMLVO`.
 ++
 + Example:
 + @snippet{trimleft} etc/ExampleConfig.plist Keyboard
 + 
-+@@ -79,6 +91,16 @@ See @ref wlmim_keyboard_modifiers for the supported modifiers.
++@@ -79,6 +92,18 @@ See @ref wlmim_keyboard_modifiers for the supported modifiers.
 + 
 + See @ref wlmaker_action_desc for the list of permitted actions.
 + 
 ++The value is the action, or an array with the action and its argument. With
 ++`Repeat` as third element, the action runs repeatedly while the key is held:
-++`(Execute, "volume up", Repeat)`.
+++`(Execute, "volume up", Repeat)`. By the keyboard's `Repeat` delay and rate,
+++but at most 10 times per second.
 ++
 ++`(AppKey, "Copy")` runs what the rules in `big-wm/app-keys.conf` have for that
-++key and the application in focus, see @ref app_keys.h.
+++key and the application in focus, see @ref app_keys.h. The files are read
+++once with the key bindings: Changes apply after `ReloadConfiguration`.
 ++
 ++While the session is locked, only the bindings for locking, for the virtual
-++terminals and for the volume and brightness keys run.
+++terminals and for the volume and brightness keys run. No wheel binding runs.
 ++
 + Example:
 + @snippet{trimleft} etc/ExampleConfig.plist KeyBindings
@@ -1099,15 +1373,17 @@ index 0000000..118e6e4
 +   libbase_plist
 +   wlminput_lib
 +diff --git a/src/action.c b/src/action.c
-+index eb9cfd1d..5faf388f 100644
++index eb9cfd1d..c518479f 100644
 +--- a/src/action.c
 ++++ b/src/action.c
-+@@ -36,9 +36,15 @@
++@@ -36,9 +36,17 @@
 + #define WLR_USE_UNSTABLE
 + #include <wlr/types/wlr_cursor.h>
 + #include <wlr/types/wlr_keyboard.h>
 ++#include <wlr/types/wlr_compositor.h>
+++#include <wlr/types/wlr_output_layout.h>
 + #include <wlr/types/wlr_pointer.h>
+++#include <wlr/types/wlr_scene.h>
 ++#include <wlr/types/wlr_seat.h>
 ++#if defined(WLMAKER_HAVE_XWAYLAND)
 ++#include <wlr/xwayland/xwayland.h>
@@ -1118,7 +1394,7 @@ index 0000000..118e6e4
 + #include "backend/backend.h"
 + #include "config.h"
 + #include "default_configuration.h"
-+@@ -63,6 +69,8 @@ struct _wlmaker_action_handle_t {
++@@ -63,6 +71,8 @@ struct _wlmaker_action_handle_t {
 +     wlmaker_server_t          *server_ptr;
 +     /** Whether to add 'Logo' to the bindings. */
 +     bool                      add_logo;
@@ -1127,14 +1403,16 @@ index 0000000..118e6e4
 + };
 + 
 + /** Pseudo-keys for the wheel. Bound like keys, eg. "Ctrl+Alt+WheelUp". */
-+@@ -110,7 +118,16 @@ static bool _wlmaker_keybindings_bind_item(
++@@ -110,7 +120,18 @@ static bool _wlmaker_keybindings_bind_item(
 + 
 + static bool _wlmaker_action_bound_callback(
 +     const struct wlmim_keybinding_combo *binding_ptr);
 +-
+++static bool _wlmaker_action_locked(wlmaker_action_handle_t *handle_ptr);
 ++static bool _wlmaker_action_permitted_when_locked(
 ++    const struct wlmim_keybinding_combo *combo_ptr,
-++    wlmaker_action_t action);
+++    wlmaker_action_t action,
+++    bool add_logo);
 ++static bool _wlmaker_action_app_key(
 ++    wlmaker_action_handle_t *handle_ptr,
 ++    const char *name_ptr);
@@ -1145,7 +1423,7 @@ index 0000000..118e6e4
 + 
 + static void _wlmaker_action_reload_idle(void *data_ptr);
 + static bool _wlmaker_action_workspace_index(
-+@@ -144,6 +161,7 @@ const bspl_enum_desc_t wlmaker_action_desc[] = {
++@@ -144,6 +165,7 @@ const bspl_enum_desc_t wlmaker_action_desc[] = {
 + 
 +     BSPL_ENUM("WindowRaise", WLMAKER_ACTION_WINDOW_RAISE),
 +     BSPL_ENUM("WindowLower", WLMAKER_ACTION_WINDOW_LOWER),
@@ -1153,7 +1431,7 @@ index 0000000..118e6e4
 +     BSPL_ENUM("WindowToggleFullscreen", WLMAKER_ACTION_WINDOW_TOGGLE_FULLSCREEN),
 +     BSPL_ENUM("WindowToggleMaximized", WLMAKER_ACTION_WINDOW_TOGGLE_MAXIMIZED),
 + 
-+@@ -161,6 +179,9 @@ const bspl_enum_desc_t wlmaker_action_desc[] = {
++@@ -161,6 +183,9 @@ const bspl_enum_desc_t wlmaker_action_desc[] = {
 + 
 +     BSPL_ENUM("RootMenu", WLMAKER_ACTION_ROOT_MENU),
 + 
@@ -1163,7 +1441,7 @@ index 0000000..118e6e4
 +     BSPL_ENUM("ThemeLoadFromFile", WLMAKER_ACTION_THEME_LOAD_FROM_FILE),
 +     BSPL_ENUM("ReloadConfiguration", WLMAKER_ACTION_RELOAD_CONFIGURATION),
 + 
-+@@ -221,6 +242,12 @@ wlmaker_action_handle_t *wlmaker_action_bind_keys(
++@@ -221,6 +246,12 @@ wlmaker_action_handle_t *wlmaker_action_bind_keys(
 +     if (NULL == handle_ptr) return NULL;
 +     handle_ptr->server_ptr = server_ptr;
 +     handle_ptr->add_logo = add_logo;
@@ -1176,7 +1454,7 @@ index 0000000..118e6e4
 + 
 +     if (wlmaker_action_bind_more_keys(handle_ptr, keybindings_dict_ptr)) {
 +         return handle_ptr;
-+@@ -257,6 +284,9 @@ void wlmaker_action_unbind_keys(wlmaker_action_handle_t *handle_ptr)
++@@ -257,6 +288,9 @@ void wlmaker_action_unbind_keys(wlmaker_action_handle_t *handle_ptr)
 +         free(binding_ptr);
 +     }
 + 
@@ -1186,7 +1464,7 @@ index 0000000..118e6e4
 +     free(handle_ptr);
 + }
 + 
-+@@ -366,13 +396,23 @@ void wlmaker_action_execute(wlmaker_server_t *server_ptr,
++@@ -366,13 +400,23 @@ void wlmaker_action_execute(wlmaker_server_t *server_ptr,
 +         break;
 + 
 +     case WLMAKER_ACTION_WINDOW_RAISE:
@@ -1215,7 +1493,7 @@ index 0000000..118e6e4
 +         break;
 + 
 +     case WLMAKER_ACTION_WINDOW_TOGGLE_FULLSCREEN:
-+@@ -613,9 +653,11 @@ bool _wlmaker_keybindings_bind_item(
++@@ -613,9 +657,11 @@ bool _wlmaker_keybindings_bind_item(
 +     char *action_arg_ptr = NULL;
 + 
 +     // Extract action name and optional argument from the configuration value.
@@ -1227,7 +1505,7 @@ index 0000000..118e6e4
 +         action_name_ptr = bspl_array_string_value_at(array_ptr, 0);
 +         if (NULL == action_name_ptr) {
 +             bs_log(BS_WARNING,
-+@@ -629,6 +671,8 @@ bool _wlmaker_keybindings_bind_item(
++@@ -629,6 +675,8 @@ bool _wlmaker_keybindings_bind_item(
 +             action_arg_ptr = logged_strdup(arg_ptr);
 +             if (NULL == action_arg_ptr) return false;
 +         }
@@ -1236,7 +1514,7 @@ index 0000000..118e6e4
 +     } else {
 +         // String format: Action name only, no argument.
 +         bspl_string_t *string_ptr = bspl_string_from_object(object_ptr);
-+@@ -678,6 +722,7 @@ bool _wlmaker_keybindings_bind_item(
++@@ -678,6 +726,7 @@ bool _wlmaker_keybindings_bind_item(
 +     action_binding_ptr->combo.ignore_case = true;
 +     action_binding_ptr->combo.modifiers = modifiers;
 +     action_binding_ptr->combo.modifiers_mask = wlmim_modifiers_default_mask;
@@ -1244,7 +1522,7 @@ index 0000000..118e6e4
 +     action_binding_ptr->axis = axis;
 + 
 +     // Wheel bindings are looked up by wlmaker_action_process_axis.
-+@@ -763,8 +808,15 @@ bool _wlmaker_keybindings_parse(
++@@ -763,8 +812,15 @@ bool _wlmaker_keybindings_parse(
 +             *axis_ptr = axis;
 +         } else if (*keysym_ptr == XKB_KEY_NoSymbol &&
 +                    _WLMAKER_ACTION_AXIS_NONE == *axis_ptr) {
@@ -1262,7 +1540,16 @@ index 0000000..118e6e4
 +         } else {
 +             rv = false;
 +         }
-+@@ -872,21 +924,191 @@ bool wlmaker_action_process_axis(
++@@ -815,6 +871,8 @@ bool wlmaker_action_process_axis(
++     uint32_t modifiers)
++ {
++     if (NULL == handle_ptr) return false;
+++    // While locked, the wheel is for the lock screen.
+++    if (_wlmaker_action_locked(handle_ptr)) return false;
++ 
++     // Caps Lock and Num Lock (Mod2) are states, not held modifiers.
++     const uint32_t mask = (WLR_MODIFIER_SHIFT | WLR_MODIFIER_CTRL |
++@@ -872,21 +930,208 @@ bool wlmaker_action_process_axis(
 +  *
 +  * @param combo_ptr
 +  *
@@ -1274,16 +1561,14 @@ index 0000000..118e6e4
 + {
 +     _wlmaker_action_binding_t *action_binding_ptr = BS_CONTAINER_OF(
 +         combo_ptr, _wlmaker_action_binding_t, combo);
-+-
 ++    wlmaker_action_handle_t *handle_ptr = action_binding_ptr->handle_ptr;
 ++
 ++    // While locked, the keys are for the lock screen.
-++    if (NULL != handle_ptr->server_ptr &&
-++        NULL != handle_ptr->server_ptr->desktop_ptr &&
-++        wlmtk_desktop_locked(handle_ptr->server_ptr->desktop_ptr) &&
+++    if (_wlmaker_action_locked(handle_ptr) &&
 ++        !_wlmaker_action_permitted_when_locked(
-++            combo_ptr, action_binding_ptr->action)) return false;
-++
+++            combo_ptr, action_binding_ptr->action,
+++            handle_ptr->add_logo)) return false;
++ 
 ++    if (WLMAKER_ACTION_APP_KEY == action_binding_ptr->action) {
 ++        return _wlmaker_action_app_key(
 ++            handle_ptr, action_binding_ptr->action_arg_ptr);
@@ -1297,16 +1582,34 @@ index 0000000..118e6e4
 + }
 + 
 ++/* ------------------------------------------------------------------------- */
+++/** @return Whether the session is locked. */
+++bool _wlmaker_action_locked(wlmaker_action_handle_t *handle_ptr)
+++{
+++    return (NULL != handle_ptr->server_ptr &&
+++            NULL != handle_ptr->server_ptr->desktop_ptr &&
+++            wlmtk_desktop_locked(handle_ptr->server_ptr->desktop_ptr));
+++}
+++
+++/* ------------------------------------------------------------------------- */
 ++/**
 ++ * Tells whether a key binding is to run while the session is locked: None
 ++ * that opens something behind the lock screen, or that acts on a window. But
 ++ * locking (the command restarts a lock screen that ended unexpectedly), the
 ++ * virtual terminals, volume and brightness.
+++ *
+++ * @param combo_ptr
+++ * @param action
+++ * @param add_logo            Whether Logo was added to all the bindings: It
+++ *                            does not count, then.
 ++ */
 ++bool _wlmaker_action_permitted_when_locked(
 ++    const struct wlmim_keybinding_combo *combo_ptr,
-++    wlmaker_action_t action)
+++    wlmaker_action_t action,
+++    bool add_logo)
 ++{
+++    uint32_t modifiers = combo_ptr->modifiers;
+++    if (add_logo) modifiers &= ~(uint32_t)WLR_MODIFIER_LOGO;
+++
 ++    if (WLMAKER_ACTION_LOCK_SCREEN == action) return true;
 ++    if (WLMAKER_ACTION_SWITCH_TO_VT1 <= action &&
 ++        WLMAKER_ACTION_SWITCH_TO_VT12 >= action) return true;
@@ -1317,12 +1620,12 @@ index 0000000..118e6e4
 ++    case XKB_KEY_XF86AudioRaiseVolume:
 ++    case XKB_KEY_XF86AudioLowerVolume:
 ++        // With Shift: Brightness, on keyboards without keys for it.
-++        return 0 == (combo_ptr->modifiers & ~(uint32_t)WLR_MODIFIER_SHIFT);
+++        return 0 == (modifiers & ~(uint32_t)WLR_MODIFIER_SHIFT);
 ++    case XKB_KEY_XF86AudioMute:
 ++    case XKB_KEY_XF86AudioMicMute:
 ++    case XKB_KEY_XF86MonBrightnessUp:
 ++    case XKB_KEY_XF86MonBrightnessDown:
-++        return 0 == combo_ptr->modifiers;
+++        return 0 == modifiers;
 ++    default:
 ++        return false;
 ++    }
@@ -1457,7 +1760,7 @@ index 0000000..118e6e4
 + /* ------------------------------------------------------------------------- */
 + /** Idle callback for ReloadConfiguration. */
 + void _wlmaker_action_reload_idle(void *data_ptr)
-+@@ -968,6 +1190,7 @@ bool wlmaker_action_theme_load_from_file(
++@@ -968,6 +1213,7 @@ bool wlmaker_action_theme_load_from_file(
 + static void test_keybindings_parse(bs_test_t *test_ptr);
 + static void test_default_keybindings(bs_test_t *test_ptr);
 + static void test_keybindings_formats(bs_test_t *test_ptr);
@@ -1465,7 +1768,7 @@ index 0000000..118e6e4
 + static void test_workspace_index(bs_test_t *test_ptr);
 + static void test_wheel_bindings(bs_test_t *test_ptr);
 + 
-+@@ -976,6 +1199,7 @@ static const bs_test_case_t   wlmaker_action_test_cases[] = {
++@@ -976,6 +1222,7 @@ static const bs_test_case_t   wlmaker_action_test_cases[] = {
 +     { true, "parse", test_keybindings_parse },
 +     { true, "default_keybindings", test_default_keybindings },
 +     { true, "formats", test_keybindings_formats },
@@ -1473,7 +1776,7 @@ index 0000000..118e6e4
 +     { true, "workspace_index", test_workspace_index },
 +     { true, "wheel_bindings", test_wheel_bindings },
 +     BS_TEST_CASE_SENTINEL()
-+@@ -1044,6 +1268,14 @@ void test_keybindings_parse(bs_test_t *test_ptr)
++@@ -1044,6 +1291,14 @@ void test_keybindings_parse(bs_test_t *test_ptr)
 +         test_ptr, _wlmaker_keybindings_parse_test("XF86AudioLowerVolume", &m, &ks));
 +     BS_TEST_VERIFY_EQ(test_ptr, XKB_KEY_XF86AudioLowerVolume, ks);
 + 
@@ -1488,7 +1791,7 @@ index 0000000..118e6e4
 +     // Not peritted: Empty, just modifiers, more than one keysym.
 +     BS_TEST_VERIFY_FALSE(
 +         test_ptr, _wlmaker_keybindings_parse_test("", &m, &ks));
-+@@ -1119,6 +1351,23 @@ void test_keybindings_formats(bs_test_t *test_ptr)
++@@ -1119,6 +1374,23 @@ void test_keybindings_formats(bs_test_t *test_ptr)
 +     wlmaker_action_unbind_keys(handle_ptr);
 +     bspl_object_unref(obj_ptr);
 + 
@@ -1512,7 +1815,7 @@ index 0000000..118e6e4
 +     // Test: Array format without command argument.
 +     const char *array_no_arg = "{ \"Logo+q\" = (Quit); }";
 +     obj_ptr = bspl_create_object_from_plist_data(
-+@@ -1169,6 +1418,36 @@ void test_keybindings_formats(bs_test_t *test_ptr)
++@@ -1169,6 +1441,59 @@ void test_keybindings_formats(bs_test_t *test_ptr)
 +     wlmim_input_manager_destroy(server.input_manager_ptr);
 + }
 + 
@@ -1542,13 +1845,77 @@ index 0000000..118e6e4
 ++                cases[i].key_ptr, &combo.modifiers, &combo.keysym));
 ++        BS_TEST_VERIFY_EQ(
 ++            test_ptr, cases[i].permitted,
-++            _wlmaker_action_permitted_when_locked(&combo, cases[i].action));
+++            _wlmaker_action_permitted_when_locked(
+++                &combo, cases[i].action, false));
 ++    }
+++
+++    // With Logo added to all bindings: It does not count.
+++    struct wlmim_keybinding_combo combo = {};
+++    BS_TEST_VERIFY_TRUE(
+++        test_ptr, _wlmaker_keybindings_parse_test(
+++            "Logo+XF86AudioMute", &combo.modifiers, &combo.keysym));
+++    BS_TEST_VERIFY_FALSE(
+++        test_ptr, _wlmaker_action_permitted_when_locked(
+++            &combo, WLMAKER_ACTION_EXECUTE, false));
+++    BS_TEST_VERIFY_TRUE(
+++        test_ptr, _wlmaker_action_permitted_when_locked(
+++            &combo, WLMAKER_ACTION_EXECUTE, true));
+++    BS_TEST_VERIFY_TRUE(
+++        test_ptr, _wlmaker_keybindings_parse_test(
+++            "Logo+Shift+XF86AudioLowerVolume", &combo.modifiers,
+++            &combo.keysym));
+++    BS_TEST_VERIFY_TRUE(
+++        test_ptr, _wlmaker_action_permitted_when_locked(
+++            &combo, WLMAKER_ACTION_EXECUTE, true));
+++    BS_TEST_VERIFY_FALSE(
+++        test_ptr, _wlmaker_action_permitted_when_locked(
+++            &combo, WLMAKER_ACTION_LAUNCH_TERMINAL, true));
 ++}
 ++
 + /* ------------------------------------------------------------------------- */
 + /** Tests @ref _wlmaker_action_workspace_index. */
 + void test_workspace_index(bs_test_t *test_ptr)
++@@ -1257,6 +1582,40 @@ void test_wheel_bindings(bs_test_t *test_ptr)
++     BS_TEST_VERIFY_FALSE(test_ptr, wlmaker_action_process_axis(
++                              NULL, &up, ca));
++ 
+++    // While locked: Passed on, to the lock screen.
+++    struct wl_display *display_ptr = wl_display_create();
+++    struct wlr_scene *wlr_scene_ptr = wlr_scene_create();
+++    struct wlr_output_layout *wlr_output_layout_ptr =
+++        wlr_output_layout_create(display_ptr);
+++    static const struct wlmtk_desktop_style desktop_style = {};
+++    static const struct wlmtk_tile_style tile_style = {};
+++    server.desktop_ptr = wlmtk_desktop_create(
+++        wlr_scene_ptr, &desktop_style, wlr_output_layout_ptr);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, server.desktop_ptr);
+++    wlmtk_workspace_t *workspace_ptr = wlmtk_workspace_create(
+++        wlr_output_layout_ptr, "w", &tile_style);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, workspace_ptr);
+++    wlmtk_desktop_add_workspace(server.desktop_ptr, workspace_ptr);
+++    wlmtk_container_t lock;
+++    BS_TEST_VERIFY_TRUE_OR_RETURN(test_ptr, wlmtk_container_init(&lock));
+++    BS_TEST_VERIFY_TRUE(test_ptr, wlmaker_action_process_axis(
+++                            handle_ptr, &up, ca));
+++    BS_TEST_VERIFY_TRUE(
+++        test_ptr, wlmtk_desktop_lock(server.desktop_ptr, &lock.super_element));
+++    BS_TEST_VERIFY_FALSE(test_ptr, wlmaker_action_process_axis(
+++                             handle_ptr, &up, ca));
+++    BS_TEST_VERIFY_TRUE(
+++        test_ptr,
+++        wlmtk_desktop_unlock(server.desktop_ptr, &lock.super_element));
+++    BS_TEST_VERIFY_TRUE(test_ptr, wlmaker_action_process_axis(
+++                            handle_ptr, &up, ca));
+++    wlmtk_container_fini(&lock);
+++    wlmtk_desktop_destroy(server.desktop_ptr);
+++    server.desktop_ptr = NULL;
+++    wlr_output_layout_destroy(wlr_output_layout_ptr);
+++    wlr_scene_node_destroy(&wlr_scene_ptr->tree.node);
+++    wl_display_destroy(display_ptr);
+++
++     // Amounts: Notches, high-resolution parts, touchpad units.
++     _wlmaker_action_axis_t axis;
++     BS_TEST_VERIFY_EQ(test_ptr, 1.0, _wlmaker_action_axis_value(&up, &axis));
 +diff --git a/src/action.h b/src/action.h
 +index 825b4f56..94cb865e 100644
 +--- a/src/action.h
@@ -1573,10 +1940,10 @@ index 0000000..118e6e4
 + 
 +diff --git a/src/app_keys.c b/src/app_keys.c
 +new file mode 100644
-+index 00000000..e4a501e4
++index 00000000..48479ac9
 +--- /dev/null
 ++++ b/src/app_keys.c
-+@@ -0,0 +1,451 @@
++@@ -0,0 +1,517 @@
 ++/* ========================================================================= */
 ++/**
 ++ * @file app_keys.c
@@ -1645,6 +2012,10 @@ index 0000000..118e6e4
 ++    const char *name_ptr,
 ++    const char *value_ptr);
 ++static const char *_wlmaker_app_keys_section_value(
+++    wlmaker_app_keys_t *app_keys_ptr,
+++    const char *section_ptr,
+++    const char *name_ptr);
+++static const char *_wlmaker_app_keys_section_command(
 ++    wlmaker_app_keys_t *app_keys_ptr,
 ++    const char *section_ptr,
 ++    const char *name_ptr);
@@ -1719,7 +2090,7 @@ index 0000000..118e6e4
 ++    const char *name_ptr)
 ++{
 ++    if (NULL == app_id_ptr) {
-++        return _wlmaker_app_keys_section_value(
+++        return _wlmaker_app_keys_section_command(
 ++            app_keys_ptr, "desktop", name_ptr);
 ++    }
 ++
@@ -1739,7 +2110,8 @@ index 0000000..118e6e4
 ++            return entry_ptr->value_ptr;
 ++        }
 ++    }
-++    return _wlmaker_app_keys_section_value(app_keys_ptr, "default", name_ptr);
+++    return _wlmaker_app_keys_section_command(
+++        app_keys_ptr, "default", name_ptr);
 ++}
 ++
 ++/* ------------------------------------------------------------------------- */
@@ -1836,6 +2208,19 @@ index 0000000..118e6e4
 ++}
 ++
 ++/* ------------------------------------------------------------------------- */
+++/** @return The section's command for the key, else its `all`, or NULL. */
+++const char *_wlmaker_app_keys_section_command(
+++    wlmaker_app_keys_t *app_keys_ptr,
+++    const char *section_ptr,
+++    const char *name_ptr)
+++{
+++    const char *value_ptr = _wlmaker_app_keys_section_value(
+++        app_keys_ptr, section_ptr, name_ptr);
+++    if (NULL != value_ptr) return value_ptr;
+++    return _wlmaker_app_keys_section_value(app_keys_ptr, section_ptr, "all");
+++}
+++
+++/* ------------------------------------------------------------------------- */
 ++/**
 ++ * @return Whether a `match` line of the section matches. The lines of all the
 ++ *         files count: The user's section of a known name adds patterns.
@@ -1886,12 +2271,14 @@ index 0000000..118e6e4
 ++/* == Unit tests =========================================================== */
 ++
 ++static void _wlmaker_app_keys_test_lookup(bs_test_t *test_ptr);
+++static void _wlmaker_app_keys_test_all(bs_test_t *test_ptr);
 ++static void _wlmaker_app_keys_test_empty(bs_test_t *test_ptr);
 ++static void _wlmaker_app_keys_test_chromium(bs_test_t *test_ptr);
 ++
 ++/** Test cases. */
 ++static const bs_test_case_t _wlmaker_app_keys_test_cases[] = {
 ++    { true, "lookup", _wlmaker_app_keys_test_lookup },
+++    { true, "all", _wlmaker_app_keys_test_all },
 ++    { true, "empty", _wlmaker_app_keys_test_empty },
 ++    { true, "chromium", _wlmaker_app_keys_test_chromium },
 ++    BS_TEST_CASE_SENTINEL()
@@ -1966,6 +2353,34 @@ index 0000000..118e6e4
 ++}
 ++
 ++/* ------------------------------------------------------------------------- */
+++/** `all` applies in `[default]` and `[desktop]`, too. */
+++void _wlmaker_app_keys_test_all(bs_test_t *test_ptr)
+++{
+++    bs_test_setenv(test_ptr, "XDG_CONFIG_HOME", "/nonexistent");
+++    bs_test_setenv(test_ptr, "XDG_DATA_DIRS", "%s",
+++                   bs_test_data_path(test_ptr, "app_keys/all"));
+++    wlmaker_app_keys_t *k = wlmaker_app_keys_load();
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, k);
+++
+++    // The key named goes first.
+++    BS_TEST_VERIFY_STREQ(
+++        test_ptr, "Ctrl+C", wlmaker_app_keys_lookup(k, "gedit", "Copy"));
+++    BS_TEST_VERIFY_STREQ(
+++        test_ptr, "native", wlmaker_app_keys_lookup(k, "gedit", "Undo"));
+++    BS_TEST_VERIFY_STREQ(
+++        test_ptr, "Ctrl+Shift+C", wlmaker_app_keys_lookup(k, "xterm", "Copy"));
+++    BS_TEST_VERIFY_STREQ(
+++        test_ptr, "native", wlmaker_app_keys_lookup(k, "xterm", "Paste"));
+++    BS_TEST_VERIFY_STREQ(
+++        test_ptr, "native", wlmaker_app_keys_lookup(k, "", "Paste"));
+++    BS_TEST_VERIFY_STREQ(
+++        test_ptr, "exec:files", wlmaker_app_keys_lookup(k, NULL, "Open"));
+++    BS_TEST_VERIFY_STREQ(
+++        test_ptr, "none", wlmaker_app_keys_lookup(k, NULL, "Copy"));
+++    wlmaker_app_keys_destroy(k);
+++}
+++
+++/* ------------------------------------------------------------------------- */
 ++/** Without the files, there are no rules. */
 ++void _wlmaker_app_keys_test_empty(bs_test_t *test_ptr)
 ++{
@@ -1983,7 +2398,8 @@ index 0000000..118e6e4
 ++/* ------------------------------------------------------------------------- */
 ++/**
 ++ * This test is not a Chromium. A program next to Chromium's resources is,
-++ * and asking again for the same PID gets a new answer.
+++ * and asking again for the same PID gets a new answer. That part is skipped
+++ * where programs can't run from the temporary directory (noexec).
 ++ */
 ++void _wlmaker_app_keys_test_chromium(bs_test_t *test_ptr)
 ++{
@@ -1992,8 +2408,16 @@ index 0000000..118e6e4
 ++
 ++    const char *sleep_ptr = "/usr/bin/sleep";
 ++    if (0 != access(sleep_ptr, X_OK)) sleep_ptr = "/bin/sleep";
-++    char dir[] = "/tmp/wlmaker_app_keys_test_XXXXXX";
-++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, mkdtemp(dir));
+++    const char *tmpdir_ptr = getenv("TMPDIR");
+++    if (NULL == tmpdir_ptr || '\0' == *tmpdir_ptr) tmpdir_ptr = "/tmp";
+++    char *dir_ptr = bs_strdupf("%s/wlmaker_app_keys_test_XXXXXX", tmpdir_ptr);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, dir_ptr);
+++    if (NULL == mkdtemp(dir_ptr)) {
+++        free(dir_ptr);
+++        BS_TEST_FAIL(test_ptr, "mkdtemp in %s failed", tmpdir_ptr);
+++        return;
+++    }
+++    const char *dir = dir_ptr;
 ++    char *exe_ptr = bs_strdupf("%s/sleep", dir);
 ++    char *pak_ptr = bs_strdupf("%s/chrome_100_percent.pak", dir);
 ++    char *cmd_ptr = bs_strdupf("cp %s %s && touch %s",
@@ -2002,26 +2426,35 @@ index 0000000..118e6e4
 ++    BS_TEST_VERIFY_EQ(test_ptr, 0, system(cmd_ptr));
 ++
 ++    // The pipe closes once the program runs: Then /proc has its executable.
+++    // If it can't run, the child tells by a byte.
 ++    int fds[2];
 ++    BS_TEST_VERIFY_EQ(test_ptr, 0, pipe2(fds, O_CLOEXEC));
 ++    pid_t pid = fork();
 ++    if (0 == pid) {
 ++        close(fds[0]);
 ++        execl(exe_ptr, "sleep", "30", (char*)NULL);
+++        if (1 != write(fds[1], "x", 1)) {}
 ++        _exit(127);
 ++    }
 ++    close(fds[1]);
 ++    char c;
-++    while (0 < read(fds[0], &c, 1)) {}
+++    bool ran = true;
+++    while (0 < read(fds[0], &c, 1)) ran = false;
 ++    close(fds[0]);
-++    BS_TEST_VERIFY_TRUE(test_ptr, wlmaker_app_keys_is_chromium(pid));
-++    unlink(pak_ptr);
-++    BS_TEST_VERIFY_FALSE(test_ptr, wlmaker_app_keys_is_chromium(pid));
-++    kill(pid, SIGKILL);
+++    if (ran) {
+++        BS_TEST_VERIFY_TRUE(test_ptr, wlmaker_app_keys_is_chromium(pid));
+++        unlink(pak_ptr);
+++        BS_TEST_VERIFY_FALSE(test_ptr, wlmaker_app_keys_is_chromium(pid));
+++        kill(pid, SIGKILL);
+++    } else {
+++        bs_log(BS_WARNING, "Can't run %s (noexec?): Skipped.", exe_ptr);
+++    }
 ++    waitpid(pid, NULL, 0);
 ++
+++    unlink(pak_ptr);
 ++    unlink(exe_ptr);
 ++    rmdir(dir);
+++    free(dir_ptr);
 ++    free(cmd_ptr);
 ++    free(pak_ptr);
 ++    free(exe_ptr);
@@ -2030,10 +2463,10 @@ index 0000000..118e6e4
 ++/* == End of app_keys.c ==================================================== */
 +diff --git a/src/app_keys.h b/src/app_keys.h
 +new file mode 100644
-+index 00000000..c30b7407
++index 00000000..f374ed50
 +--- /dev/null
 ++++ b/src/app_keys.h
-+@@ -0,0 +1,105 @@
++@@ -0,0 +1,112 @@
 ++/* ========================================================================= */
 ++/**
 ++ * @file app_keys.h
@@ -2068,11 +2501,17 @@ index 0000000..118e6e4
 ++ *     Cut = none
 ++ *
 ++ * The first section that matches and has the key wins, the user's before the
-++ * others. Without any, `[default]` applies. `[desktop]` is for when there is
-++ * no window. A section of the same name in the user's file adds to the
-++ * system's: Its keys go first, and its `match` lines add patterns. `all` is
-++ * for the keys that the section does not name. A `;` after a blank starts a
-++ * comment. Commands:
+++ * others. Without any, `[default]` applies. `[desktop]` is for when nothing
+++ * has the keyboard focus. A panel or launcher in focus has no application ID:
+++ * It matches `*`, and gets `[default]`. A section of the same name in the
+++ * user's file adds to the system's: Its keys go first, and its `match` lines
+++ * add patterns. `all` is for the keys that the section does not name, also in
+++ * `[default]` and `[desktop]`. A `;` after a blank starts a comment.
+++ *
+++ * The files are read at the first AppKey after the key bindings are loaded:
+++ * Changes apply after ReloadConfiguration.
+++ *
+++ * Commands:
 ++ *
 ++ * - A key combo, as for key bindings: "Ctrl+Shift+C".
 ++ * - `none`: Ignores the key.
@@ -2107,8 +2546,9 @@ index 0000000..118e6e4
 ++ * Looks up the command for a key.
 ++ *
 ++ * @param app_keys_ptr
-++ * @param app_id_ptr          Application ID of the window, or NULL if there is
-++ *                            no window: For the desktop.
+++ * @param app_id_ptr          Application ID of the window, "" for a surface
+++ *                            that is no window (a panel), or NULL if nothing
+++ *                            has the keyboard focus: For the desktop.
 ++ * @param name_ptr            Name of the key. Case is ignored.
 ++ *
 ++ * @return The command, or NULL if there's no rule for it.
@@ -2160,10 +2600,10 @@ index 0000000..118e6e4
 +   manager.c)
 +diff --git a/src/input/key_send.c b/src/input/key_send.c
 +new file mode 100644
-+index 00000000..10200b6a
++index 00000000..fcd28faf
 +--- /dev/null
 ++++ b/src/input/key_send.c
-+@@ -0,0 +1,431 @@
++@@ -0,0 +1,575 @@
 ++/* ========================================================================= */
 ++/**
 ++ * @file key_send.c
@@ -2190,6 +2630,7 @@ index 0000000..118e6e4
 ++#include <stddef.h>
 ++#include <wayland-server-protocol.h>
 ++#define WLR_USE_UNSTABLE
+++#include <wlr/interfaces/wlr_keyboard.h>
 ++#include <wlr/types/wlr_keyboard.h>
 ++#include <wlr/types/wlr_seat.h>
 ++#undef WLR_USE_UNSTABLE
@@ -2213,8 +2654,9 @@ index 0000000..118e6e4
 ++    const struct _wlmim_key_send_modifier *m_ptr,
 ++    uint32_t *keycode_ptr);
 ++
-++static uint32_t _wlmim_key_send_modifier_of(
-++    struct wlr_keyboard *wlr_keyboard_ptr,
+++static xkb_mod_mask_t _wlmim_key_send_modifier_of(
+++    struct xkb_keymap *xkb_keymap_ptr,
+++    xkb_layout_index_t layout,
 ++    uint32_t keycode);
 ++static void _wlmim_key_send_modifiers(
 ++    struct wlr_seat *wlr_seat_ptr,
@@ -2330,13 +2772,21 @@ index 0000000..118e6e4
 ++
 ++    wlr_seat_set_keyboard(wlr_seat_ptr, wlr_keyboard_ptr);
 ++
+++    // The held keys of other modifiers are released for the while. Those of
+++    // the combo's stay down.
 ++    uint32_t released[WLR_KEYBOARD_KEYS_CAP];
 ++    size_t num_released = 0;
+++    xkb_mod_mask_t kept = 0;
 ++    for (size_t i = 0; i < wlr_keyboard_ptr->num_keycodes; ++i) {
 ++        uint32_t keycode = wlr_keyboard_ptr->keycodes[i];
-++        uint32_t modifier = _wlmim_key_send_modifier_of(
-++            wlr_keyboard_ptr, keycode);
-++        if (0 == modifier || (target & modifier)) continue;
+++        xkb_mod_mask_t modifiers = _wlmim_key_send_modifier_of(
+++            wlr_keyboard_ptr->keymap, wlr_keyboard_ptr->modifiers.group,
+++            keycode);
+++        if (0 == modifiers) continue;
+++        if (0 == (modifiers & ~target)) {
+++            kept |= modifiers;
+++            continue;
+++        }
 ++        released[num_released++] = keycode;
 ++        wlr_seat_keyboard_notify_key(
 ++            wlr_seat_ptr, time_msec, keycode,
@@ -2347,8 +2797,7 @@ index 0000000..118e6e4
 ++        const struct _wlmim_key_send_modifier *m_ptr =
 ++            &_wlmim_key_send_modifiers_[i];
 ++        // Held by the user already: It is down for the client, too.
-++        if (!(target & m_ptr->modifier) ||
-++            (wlr_keyboard_ptr->modifiers.depressed & m_ptr->modifier)) {
+++        if (!(target & m_ptr->modifier) || (kept & m_ptr->modifier)) {
 ++            continue;
 ++        }
 ++        if (!_wlmim_key_send_modifier_key(
@@ -2387,24 +2836,25 @@ index 0000000..118e6e4
 ++/* == Local (static) methods =============================================== */
 ++
 ++/* ------------------------------------------------------------------------- */
-++/** @return The modifier that the key sets, or 0 if it is not for one. */
-++uint32_t _wlmim_key_send_modifier_of(
-++    struct wlr_keyboard *wlr_keyboard_ptr,
+++/**
+++ * @return The modifiers that holding the key sets, by the keymap: Also Hyper,
+++ *     Meta or Level5, wherever the options put them. 0 if it sets none. The
+++ *     locks (Caps Lock, Num Lock) are states, and do not count.
+++ */
+++xkb_mod_mask_t _wlmim_key_send_modifier_of(
+++    struct xkb_keymap *xkb_keymap_ptr,
+++    xkb_layout_index_t layout,
 ++    uint32_t keycode)
 ++{
-++    if (NULL == wlr_keyboard_ptr->keymap) return 0;
-++    const xkb_keysym_t *syms;
-++    if (1 != xkb_keymap_key_get_syms_by_level(
-++            wlr_keyboard_ptr->keymap, keycode + 8,
-++            wlr_keyboard_ptr->modifiers.group, 0, &syms)) return 0;
-++    switch (syms[0]) {
-++    case XKB_KEY_Shift_L: case XKB_KEY_Shift_R: return WLR_MODIFIER_SHIFT;
-++    case XKB_KEY_Control_L: case XKB_KEY_Control_R: return WLR_MODIFIER_CTRL;
-++    case XKB_KEY_Alt_L: case XKB_KEY_Alt_R: return WLR_MODIFIER_ALT;
-++    case XKB_KEY_Super_L: case XKB_KEY_Super_R: return WLR_MODIFIER_LOGO;
-++    case XKB_KEY_ISO_Level3_Shift: return WLR_MODIFIER_MOD5;
-++    default: return 0;
-++    }
+++    if (NULL == xkb_keymap_ptr) return 0;
+++    struct xkb_state *xkb_state_ptr = xkb_state_new(xkb_keymap_ptr);
+++    if (NULL == xkb_state_ptr) return 0;
+++    xkb_state_update_mask(xkb_state_ptr, 0, 0, 0, 0, 0, layout);
+++    xkb_state_update_key(xkb_state_ptr, keycode + 8, XKB_KEY_DOWN);
+++    xkb_mod_mask_t modifiers = xkb_state_serialize_mods(
+++        xkb_state_ptr, XKB_STATE_MODS_DEPRESSED);
+++    xkb_state_unref(xkb_state_ptr);
+++    return modifiers & ~(xkb_mod_mask_t)(WLR_MODIFIER_CAPS | WLR_MODIFIER_MOD2);
 ++}
 ++
 ++/* ------------------------------------------------------------------------- */
@@ -2450,12 +2900,16 @@ index 0000000..118e6e4
 ++static void _wlmim_key_send_test_lookup(bs_test_t *test_ptr);
 ++static void _wlmim_key_send_test_layouts(bs_test_t *test_ptr);
 ++static void _wlmim_key_send_test_modifiers(bs_test_t *test_ptr);
+++static void _wlmim_key_send_test_held(bs_test_t *test_ptr);
+++static void _wlmim_key_send_test_send(bs_test_t *test_ptr);
 ++
 ++/** Test cases. */
 ++static const bs_test_case_t   _wlmim_key_send_test_cases[] = {
 ++    { true, "lookup", _wlmim_key_send_test_lookup },
 ++    { true, "layouts", _wlmim_key_send_test_layouts },
 ++    { true, "modifiers", _wlmim_key_send_test_modifiers },
+++    { true, "held", _wlmim_key_send_test_held },
+++    { true, "send", _wlmim_key_send_test_send },
 ++    BS_TEST_CASE_SENTINEL()
 ++};
 ++
@@ -2594,6 +3048,136 @@ index 0000000..118e6e4
 ++    xkb_context_unref(c);
 ++}
 ++
+++/* ------------------------------------------------------------------------- */
+++/** The modifiers of a held key are the keymap's: Also Hyper, Meta, Level5. */
+++void _wlmim_key_send_test_held(bs_test_t *test_ptr)
+++{
+++    static const struct {
+++        const char *options_ptr; uint32_t keycode; bool modifier;
+++    } cases[] = {
+++        { "", KEY_LEFTSHIFT, true },
+++        { "", KEY_RIGHTALT, true },
+++        { "", KEY_A, false },
+++        // The locks are states: Released and pressed again, they'd toggle.
+++        { "", KEY_CAPSLOCK, false },
+++        { "", KEY_NUMLOCK, false },
+++        { "ctrl:swapcaps", KEY_CAPSLOCK, true },
+++        { "caps:hyper", KEY_CAPSLOCK, true },
+++        { "altwin:meta_win", KEY_LEFTMETA, true },
+++        { "altwin:meta_alt", KEY_LEFTALT, true },
+++        { "lv5:ralt_switch", KEY_RIGHTALT, true },
+++    };
+++    struct xkb_context *c = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, c);
+++    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+++        struct xkb_rule_names r = {
+++            .rules = "evdev", .model = "pc105", .layout = "us",
+++            .options = cases[i].options_ptr };
+++        struct xkb_keymap *k = xkb_keymap_new_from_names(
+++            c, &r, XKB_KEYMAP_COMPILE_NO_FLAGS);
+++        BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, k);
+++        xkb_mod_mask_t m = _wlmim_key_send_modifier_of(k, 0, cases[i].keycode);
+++        BS_TEST_VERIFY_EQ(test_ptr, cases[i].modifier, 0 != m);
+++        BS_TEST_VERIFY_EQ(
+++            test_ptr, 0, m & (WLR_MODIFIER_CAPS | WLR_MODIFIER_MOD2));
+++        xkb_keymap_unref(k);
+++    }
+++    xkb_context_unref(c);
+++}
+++
+++/** Keys that the client got, in @ref _wlmim_key_send_test_send. */
+++static struct { uint32_t keycode; uint32_t state; } _wlmim_key_send_test_keys[32];
+++/** Number of @ref _wlmim_key_send_test_keys. */
+++static size_t _wlmim_key_send_test_num_keys;
+++
+++/** Grab's key method: Records the key. */
+++static void _wlmim_key_send_test_grab_key(
+++    __UNUSED__ struct wlr_seat_keyboard_grab *grab_ptr,
+++    __UNUSED__ uint32_t time_msec,
+++    uint32_t keycode,
+++    uint32_t state)
+++{
+++    if (_wlmim_key_send_test_num_keys >=
+++        sizeof(_wlmim_key_send_test_keys) /
+++        sizeof(_wlmim_key_send_test_keys[0])) return;
+++    _wlmim_key_send_test_keys[_wlmim_key_send_test_num_keys].keycode = keycode;
+++    _wlmim_key_send_test_keys[_wlmim_key_send_test_num_keys].state = state;
+++    ++_wlmim_key_send_test_num_keys;
+++}
+++
+++/** Grab's modifiers method: Nothing to do. */
+++static void _wlmim_key_send_test_grab_modifiers(
+++    __UNUSED__ struct wlr_seat_keyboard_grab *grab_ptr,
+++    __UNUSED__ const struct wlr_keyboard_modifiers *modifiers_ptr) {}
+++
+++/* ------------------------------------------------------------------------- */
+++/** Caps Lock as Hyper, held: Released while Ctrl+C is typed, then again down. */
+++void _wlmim_key_send_test_send(bs_test_t *test_ptr)
+++{
+++    static const struct wlr_keyboard_grab_interface grab_interface = {
+++        .key = _wlmim_key_send_test_grab_key,
+++        .modifiers = _wlmim_key_send_test_grab_modifiers,
+++    };
+++    static const struct wlr_keyboard_impl keyboard_impl = { .name = "test" };
+++    struct wl_display *d = wl_display_create();
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, d);
+++    struct wlr_seat *seat_ptr = wlr_seat_create(d, "seat0");
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, seat_ptr);
+++    struct xkb_context *c = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, c);
+++    struct xkb_rule_names r = {
+++        .rules = "evdev", .model = "pc105", .layout = "us",
+++        .options = "caps:hyper" };
+++    struct xkb_keymap *k = xkb_keymap_new_from_names(
+++        c, &r, XKB_KEYMAP_COMPILE_NO_FLAGS);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, k);
+++    struct wlr_keyboard kb;
+++    wlr_keyboard_init(&kb, &keyboard_impl, "test");
+++    wlr_keyboard_set_keymap(&kb, k);
+++    wlr_seat_set_keyboard(seat_ptr, &kb);
+++    struct wlr_keyboard_key_event e = {
+++        .keycode = KEY_CAPSLOCK, .update_state = true,
+++        .state = WL_KEYBOARD_KEY_STATE_PRESSED };
+++    wlr_keyboard_notify_key(&kb, &e);
+++    BS_TEST_VERIFY_NEQ(test_ptr, 0, kb.modifiers.depressed);
+++
+++    struct wlr_seat_keyboard_grab grab = { .interface = &grab_interface };
+++    wlr_seat_keyboard_start_grab(seat_ptr, &grab);
+++    // Not a surface: The grab gets the keys. Just for having a focus.
+++    seat_ptr->keyboard_state.focused_surface = (struct wlr_surface*)&grab;
+++    _wlmim_key_send_test_num_keys = 0;
+++    struct wlmim_key key;
+++    BS_TEST_VERIFY_TRUE(test_ptr, wlmim_key_lookup(k, 0, 0, XKB_KEY_c, &key));
+++    BS_TEST_VERIFY_TRUE(
+++        test_ptr, wlmim_key_send(seat_ptr, &kb, 1, &key, WLR_MODIFIER_CTRL));
+++    seat_ptr->keyboard_state.focused_surface = NULL;
+++    wlr_seat_keyboard_end_grab(seat_ptr);
+++
+++    static const struct { uint32_t keycode; uint32_t state; } expected[] = {
+++        { KEY_CAPSLOCK, WL_KEYBOARD_KEY_STATE_RELEASED },
+++        { KEY_LEFTCTRL, WL_KEYBOARD_KEY_STATE_PRESSED },
+++        { KEY_C, WL_KEYBOARD_KEY_STATE_PRESSED },
+++        { KEY_C, WL_KEYBOARD_KEY_STATE_RELEASED },
+++        { KEY_LEFTCTRL, WL_KEYBOARD_KEY_STATE_RELEASED },
+++        { KEY_CAPSLOCK, WL_KEYBOARD_KEY_STATE_PRESSED },
+++    };
+++    size_t n = sizeof(expected) / sizeof(expected[0]);
+++    BS_TEST_VERIFY_EQ(test_ptr, n, _wlmim_key_send_test_num_keys);
+++    for (size_t i = 0; i < n && i < _wlmim_key_send_test_num_keys; ++i) {
+++        BS_TEST_VERIFY_EQ(test_ptr, expected[i].keycode,
+++                          _wlmim_key_send_test_keys[i].keycode);
+++        BS_TEST_VERIFY_EQ(test_ptr, expected[i].state,
+++                          _wlmim_key_send_test_keys[i].state);
+++    }
+++
+++    wlr_seat_set_keyboard(seat_ptr, NULL);
+++    wlr_keyboard_finish(&kb);
+++    xkb_keymap_unref(k);
+++    xkb_context_unref(c);
+++    wlr_seat_destroy(seat_ptr);
+++    wl_display_destroy(d);
+++}
+++
 ++/* == End of key_send.c ==================================================== */
 +diff --git a/src/input/key_send.h b/src/input/key_send.h
 +new file mode 100644
@@ -2714,15 +3298,16 @@ index 0000000..118e6e4
 ++#endif /* __WLMAKER_INPUT_KEY_SEND_H__ */
 ++/* == End of key_send.h ==================================================== */
 +diff --git a/src/input/keyboard.c b/src/input/keyboard.c
-+index 06685768..fc6a1e1b 100644
++index 06685768..8f8a040c 100644
 +--- a/src/input/keyboard.c
 ++++ b/src/input/keyboard.c
-+@@ -22,11 +22,13 @@
++@@ -22,32 +22,46 @@
 + #include "keyboard.h"
 + 
 + #include <ctype.h>
 ++#include <fnmatch.h>
 + #include <ini.h>
+++#include <inttypes.h>
 + #include <libbase/libbase.h>
 + #include <libbase/plist.h>
 + #include <stdbool.h>
@@ -2731,12 +3316,16 @@ index 0000000..118e6e4
 + #include <stdlib.h>
 + #include <string.h>
 + #include <wayland-server-core.h>
-+@@ -36,18 +38,25 @@
++ #include <wayland-server-protocol.h>
++ #define WLR_USE_UNSTABLE
+++#include <wlr/interfaces/wlr_keyboard.h>
++ #include <wlr/types/wlr_keyboard.h>
 + #include <wlr/types/wlr_seat.h>
 + #include <wlr/types/wlr_virtual_keyboard_v1.h>
 + #undef WLR_USE_UNSTABLE
 ++#include <xkbcommon/xkbcommon-keysyms.h>
 + #include <xkbcommon/xkbcommon.h>
+++#include <linux/input-event-codes.h>
 + 
 ++#include "key_send.h"
 + #include "toolkit/toolkit.h"
@@ -2745,6 +3334,8 @@ index 0000000..118e6e4
 + 
 ++/** Least time between two runs of a repeating key binding. Milliseconds. */
 ++#define _WLMIM_KEYBOARD_REPEAT_MIN_MSEC 100
+++/** Most keys held back at a time, see @ref _wlmim_keyboard_t::held_back. */
+++#define _WLMIM_KEYBOARD_HELD_BACK_MAX 4
 ++
 + /** Keyboard handle. */
 + struct _wlmim_keyboard_t {
@@ -2757,7 +3348,7 @@ index 0000000..118e6e4
 + 
 +     /** Back-link to the input manager. */
 +     wlmim_t                   *input_manager_ptr;
-+@@ -60,6 +69,21 @@ struct _wlmim_keyboard_t {
++@@ -60,6 +74,19 @@ struct _wlmim_keyboard_t {
 + 
 +     /** Points to the keymap, or NULL if not configured. */
 +     struct xkb_keymap         *xkb_keymap_ptr;
@@ -2768,18 +3359,16 @@ index 0000000..118e6e4
 ++    uint32_t                  repeat_keycode;
 ++
 ++    /**
-++     * An acute accent, held back until it's known what it goes with. See
-++     * @ref wlmim_keyboard_options::acute_cedilla.
+++     * Keys whose press the client did not get, as typed: The accent held
+++     * back, the C that gave a cedilla. Their release is not sent, either.
 ++     */
-++    struct wlmim_key          acute;
-++    /** The surface the accent was typed for. NULL if none is held back. */
-++    struct wlr_surface        *acute_wlr_surface_ptr;
-++    /** Whether the last key was Multi_key. An accent belongs to it, then. */
-++    bool                      composing;
+++    uint32_t                  held_back[_WLMIM_KEYBOARD_HELD_BACK_MAX];
+++    /** Number of keys in @ref _wlmim_keyboard_t::held_back. */
+++    size_t                    num_held_back;
 + };
 + 
 + static bspl_dict_t *_wlmim_keyboard_populate_rules(
-+@@ -70,9 +94,27 @@ static int _wlmim_keyboard_config_ini_handler(
++@@ -70,9 +97,33 @@ static int _wlmim_keyboard_config_ini_handler(
 +     const char *section_ptr,
 +     const char *name_ptr,
 +     const char *value_ptr);
@@ -2799,6 +3388,12 @@ index 0000000..118e6e4
 ++static void _wlmim_keyboard_flush_acute(
 ++    wlmim_keyboard_t *keyboard_ptr,
 ++    uint32_t time_msec);
+++static void _wlmim_keyboard_hold_back(
+++    wlmim_keyboard_t *keyboard_ptr,
+++    uint32_t keycode);
+++static bool _wlmim_keyboard_release_held_back(
+++    wlmim_keyboard_t *keyboard_ptr,
+++    uint32_t keycode);
 + 
 + static void handle_key(struct wl_listener *listener_ptr, void *data_ptr);
 ++static void _wlmim_keyboard_handle_focus_change(
@@ -2807,7 +3402,7 @@ index 0000000..118e6e4
 + static void handle_modifiers(struct wl_listener *listener_ptr,
 +                              void *data_ptr);
 + 
-+@@ -101,7 +143,19 @@ static const bspl_desc_t _wlmim_keyboard_repeat_options_desc[] = {
++@@ -101,7 +152,19 @@ static const bspl_desc_t _wlmim_keyboard_repeat_options_desc[] = {
 +     BSPL_DESC_SENTINEL()
 + };
 + 
@@ -2827,7 +3422,7 @@ index 0000000..118e6e4
 +     BSPL_DESC_DICT("Repeat", false,
 +                    struct wlmim_keyboard_options, repeat, repeat,
 +                    _wlmim_keyboard_repeat_options_desc),
-+@@ -138,6 +192,12 @@ wlmim_keyboard_t *wlmim_keyboard_create(
++@@ -138,6 +201,12 @@ wlmim_keyboard_t *wlmim_keyboard_create(
 +         &keyboard_ptr->wlr_keyboard_ptr->events.modifiers,
 +         &keyboard_ptr->modifiers_listener,
 +         handle_modifiers);
@@ -2840,7 +3435,7 @@ index 0000000..118e6e4
 + 
 +     if (NULL != keyboard_ptr->xkb_keymap_ptr) {
 +         // Set (or restore) keyboard layout group in XKB state and update
-+@@ -241,6 +301,13 @@ void wlmim_keyboard_destroy(wlmim_keyboard_t *keyboard_ptr)
++@@ -241,6 +310,21 @@ void wlmim_keyboard_destroy(wlmim_keyboard_t *keyboard_ptr)
 + {
 +     wlmtk_util_disconnect_listener(&keyboard_ptr->key_listener);
 +     wlmtk_util_disconnect_listener(&keyboard_ptr->modifiers_listener);
@@ -2851,10 +3446,18 @@ index 0000000..118e6e4
 ++        wl_event_source_remove(keyboard_ptr->repeat_timer_ptr);
 ++        keyboard_ptr->repeat_timer_ptr = NULL;
 ++    }
+++
+++    // An accent of this keyboard, held back: It can't be typed any more.
+++    struct wlmim_acute *acute_ptr = wlmim_acute_state(
+++        keyboard_ptr->input_manager_ptr);
+++    if (keyboard_ptr == acute_ptr->keyboard_ptr) {
+++        acute_ptr->keyboard_ptr = NULL;
+++        acute_ptr->wlr_surface_ptr = NULL;
+++    }
 + 
 +     if (NULL != keyboard_ptr->xkb_keymap_ptr) {
 +         xkb_keymap_unref(keyboard_ptr->xkb_keymap_ptr);
-+@@ -294,32 +361,239 @@ struct xkb_keymap *wlmim_keyboard_xkb_from_config(bspl_dict_t *dict_ptr)
++@@ -294,32 +378,289 @@ struct xkb_keymap *wlmim_keyboard_xkb_from_config(bspl_dict_t *dict_ptr)
 +         return NULL;
 +     }
 + 
@@ -3019,7 +3622,8 @@ index 0000000..118e6e4
 ++ * Gives a cedilla for an acute accent followed by C, where configured.
 ++ *
 ++ * The accent is held back. With C, the cedilla's key is typed instead. With
-++ * any other key, the accent is typed just before it.
+++ * any other key, the accent is typed just before it. The accent is the
+++ * seat's: The C may be another keyboard's, as the client would compose them.
 ++ *
 ++ * @param keyboard_ptr
 ++ * @param wlr_keyboard_key_event_ptr
@@ -3043,16 +3647,18 @@ index 0000000..118e6e4
 ++        return false;
 ++    }
 ++
+++    struct wlmim_acute *acute_ptr = wlmim_acute_state(
+++        keyboard_ptr->input_manager_ptr);
 ++    struct wlr_keyboard *wlr_keyboard_ptr = keyboard_ptr->wlr_keyboard_ptr;
 ++    uint32_t time_msec = wlr_keyboard_key_event_ptr->time_msec;
 ++    bool shortcut = 0 != (
 ++        modifiers & (WLR_MODIFIER_CTRL | WLR_MODIFIER_ALT | WLR_MODIFIER_LOGO));
 ++
-++    if (NULL != keyboard_ptr->acute_wlr_surface_ptr) {
+++    if (NULL != acute_ptr->wlr_surface_ptr) {
 ++        struct wlmim_key key;
 ++        if (!shortcut &&
 ++            (XKB_KEY_c == keysym || XKB_KEY_C == keysym) &&
-++            (keyboard_ptr->acute_wlr_surface_ptr ==
+++            (acute_ptr->wlr_surface_ptr ==
 ++             keyboard_ptr->wlr_seat_ptr->keyboard_state.focused_surface) &&
 ++            wlmim_key_lookup(
 ++                wlr_keyboard_ptr->keymap,
@@ -3060,50 +3666,97 @@ index 0000000..118e6e4
 ++                wlr_keyboard_ptr->modifiers.locked,
 ++                XKB_KEY_c == keysym ? XKB_KEY_ccedilla : XKB_KEY_Ccedilla,
 ++                &key)) {
-++            keyboard_ptr->acute_wlr_surface_ptr = NULL;
-++            return wlmim_key_send(
-++                keyboard_ptr->wlr_seat_ptr, wlr_keyboard_ptr,
-++                time_msec, &key, 0);
+++            acute_ptr->wlr_surface_ptr = NULL;
+++            acute_ptr->keyboard_ptr = NULL;
+++            if (!wlmim_key_send(
+++                    keyboard_ptr->wlr_seat_ptr, wlr_keyboard_ptr,
+++                    time_msec, &key, 0)) return false;
+++            _wlmim_keyboard_hold_back(
+++                keyboard_ptr, wlr_keyboard_key_event_ptr->keycode);
+++            return true;
 ++        }
 ++        _wlmim_keyboard_flush_acute(keyboard_ptr, time_msec);
 ++        return false;
 ++    }
 ++
-++    bool composing = keyboard_ptr->composing;
-++    keyboard_ptr->composing = XKB_KEY_Multi_key == keysym;
+++    bool composing = acute_ptr->composing;
+++    acute_ptr->composing = XKB_KEY_Multi_key == keysym;
 ++    if (XKB_KEY_dead_acute != keysym || composing || shortcut ||
 ++        NULL == keyboard_ptr->wlr_seat_ptr->keyboard_state.focused_surface ||
 ++        !wlmim_acute_cedilla(keyboard_ptr->input_manager_ptr)) return false;
 ++
-++    keyboard_ptr->acute = (struct wlmim_key){
+++    acute_ptr->key = (struct wlmim_key){
 ++        .keycode = wlr_keyboard_key_event_ptr->keycode,
 ++        .modifiers = wlr_keyboard_ptr->modifiers.depressed,
 ++        .layout = wlr_keyboard_ptr->modifiers.group
 ++    };
-++    keyboard_ptr->acute_wlr_surface_ptr =
+++    acute_ptr->keyboard_ptr = keyboard_ptr;
+++    acute_ptr->wlr_surface_ptr =
 ++        keyboard_ptr->wlr_seat_ptr->keyboard_state.focused_surface;
+++    _wlmim_keyboard_hold_back(
+++        keyboard_ptr, wlr_keyboard_key_event_ptr->keycode);
 ++    return true;
 ++}
 ++
 ++/* ------------------------------------------------------------------------- */
-++/** Types the accent held back. Drops it, if the focus changed since. */
+++/**
+++ * Types the accent held back, by the keyboard whose key it is. Drops it, if
+++ * the focus changed since.
+++ *
+++ * @param keyboard_ptr        The keyboard whose key comes next.
+++ * @param time_msec
+++ */
 ++void _wlmim_keyboard_flush_acute(
 ++    wlmim_keyboard_t *keyboard_ptr,
 ++    uint32_t time_msec)
 ++{
-++    struct wlr_surface *wlr_surface_ptr = keyboard_ptr->acute_wlr_surface_ptr;
-++    keyboard_ptr->acute_wlr_surface_ptr = NULL;
-++    if (NULL == wlr_surface_ptr ||
+++    struct wlmim_acute *acute_ptr = wlmim_acute_state(
+++        keyboard_ptr->input_manager_ptr);
+++    struct wlr_surface *wlr_surface_ptr = acute_ptr->wlr_surface_ptr;
+++    wlmim_keyboard_t *acute_keyboard_ptr = acute_ptr->keyboard_ptr;
+++    acute_ptr->wlr_surface_ptr = NULL;
+++    acute_ptr->keyboard_ptr = NULL;
+++    if (NULL == wlr_surface_ptr || NULL == acute_keyboard_ptr ||
 ++        wlr_surface_ptr !=
 ++        keyboard_ptr->wlr_seat_ptr->keyboard_state.focused_surface) return;
 ++    wlmim_key_send(
-++        keyboard_ptr->wlr_seat_ptr, keyboard_ptr->wlr_keyboard_ptr,
-++        time_msec, &keyboard_ptr->acute, 0);
+++        acute_keyboard_ptr->wlr_seat_ptr, acute_keyboard_ptr->wlr_keyboard_ptr,
+++        time_msec, &acute_ptr->key, 0);
+++}
+++
+++/* ------------------------------------------------------------------------- */
+++/**
+++ * Notes that the client did not get the key's press: Its release is not to
+++ * be sent. If there's no room, the release is sent: The client ignores a
+++ * release of a key it does not know as pressed. A key it knows as pressed and
+++ * never released would be stuck.
+++ */
+++void _wlmim_keyboard_hold_back(
+++    wlmim_keyboard_t *keyboard_ptr,
+++    uint32_t keycode)
+++{
+++    if (_WLMIM_KEYBOARD_HELD_BACK_MAX <= keyboard_ptr->num_held_back) return;
+++    keyboard_ptr->held_back[keyboard_ptr->num_held_back++] = keycode;
+++}
+++
+++/* ------------------------------------------------------------------------- */
+++/** @return Whether the key's press was held back: Then, forgets it. */
+++bool _wlmim_keyboard_release_held_back(
+++    wlmim_keyboard_t *keyboard_ptr,
+++    uint32_t keycode)
+++{
+++    for (size_t i = 0; i < keyboard_ptr->num_held_back; ++i) {
+++        if (keycode != keyboard_ptr->held_back[i]) continue;
+++        keyboard_ptr->held_back[i] =
+++            keyboard_ptr->held_back[--keyboard_ptr->num_held_back];
+++        return true;
+++    }
+++    return false;
 ++}
 + 
 + /* ------------------------------------------------------------------------- */
 + /**
-+@@ -398,11 +672,27 @@ void handle_key(struct wl_listener *listener_ptr, void *data_ptr)
++@@ -398,11 +739,27 @@ void handle_key(struct wl_listener *listener_ptr, void *data_ptr)
 +     // Translates libinput keycode -> xkbcommon.
 +     uint32_t keycode = wlr_keyboard_key_event_ptr->keycode + 8;
 + 
@@ -3131,7 +3784,7 @@ index 0000000..118e6e4
 +     for (int i = 0; i < key_syms_count; ++i) {
 +         enum xkb_key_direction direction =
 +             wlr_keyboard_key_event_ptr->state == WL_KEYBOARD_KEY_STATE_RELEASED ?
-+@@ -454,6 +744,17 @@ void handle_key(struct wl_listener *listener_ptr, void *data_ptr)
++@@ -454,6 +811,23 @@ void handle_key(struct wl_listener *listener_ptr, void *data_ptr)
 +         }
 +     }
 + 
@@ -3145,11 +3798,17 @@ index 0000000..118e6e4
 ++        processed = _wlmim_keyboard_process_acute(
 ++            keyboard_ptr, wlr_keyboard_key_event_ptr, key_sym, modifiers);
 ++    }
+++    // The client did not get the press: Nor the release.
+++    if (WL_KEYBOARD_KEY_STATE_RELEASED == wlr_keyboard_key_event_ptr->state &&
+++        _wlmim_keyboard_release_held_back(
+++            keyboard_ptr, wlr_keyboard_key_event_ptr->keycode)) {
+++        processed = true;
+++    }
 ++    wlmim_set_event_keyboard(keyboard_ptr->input_manager_ptr, NULL, 0);
 +     if (processed) return;
 + 
 +     // Events are interpreted by the seat's keyboard keymap: With multiple
-+@@ -466,6 +767,26 @@ void handle_key(struct wl_listener *listener_ptr, void *data_ptr)
++@@ -466,6 +840,38 @@ void handle_key(struct wl_listener *listener_ptr, void *data_ptr)
 +         wlr_keyboard_key_event_ptr);
 + }
 + 
@@ -3160,23 +3819,35 @@ index 0000000..118e6e4
 ++ * composing is not carried over to another one, either. The surface may also
 ++ * be gone: Its address is not kept for later.
 ++ *
+++ * The surface getting the focus is told the keys held on the seat's keyboard:
+++ * Also those held back. Their release is sent, then.
+++ *
 ++ * @param listener_ptr
 ++ * @param data_ptr            Points to wlr_seat_keyboard_focus_change_event.
 ++ */
 ++void _wlmim_keyboard_handle_focus_change(
 ++    struct wl_listener *listener_ptr,
-++    __UNUSED__ void *data_ptr)
+++    void *data_ptr)
 ++{
 ++    wlmim_keyboard_t *keyboard_ptr = BS_CONTAINER_OF(
 ++        listener_ptr, wlmim_keyboard_t, focus_change_listener);
-++    keyboard_ptr->acute_wlr_surface_ptr = NULL;
-++    keyboard_ptr->composing = false;
+++    struct wlr_seat_keyboard_focus_change_event *event_ptr = data_ptr;
+++    struct wlmim_acute *acute_ptr = wlmim_acute_state(
+++        keyboard_ptr->input_manager_ptr);
+++    acute_ptr->wlr_surface_ptr = NULL;
+++    acute_ptr->keyboard_ptr = NULL;
+++    acute_ptr->composing = false;
+++    if (NULL != event_ptr->new_surface &&
+++        keyboard_ptr->wlr_keyboard_ptr ==
+++        wlr_seat_get_keyboard(keyboard_ptr->wlr_seat_ptr)) {
+++        keyboard_ptr->num_held_back = 0;
+++    }
 ++}
 ++
 + /* ------------------------------------------------------------------------- */
 + /**
 +  * Handles `modifiers` signals, ie. updates to the modifiers.
-+@@ -479,6 +800,9 @@ void handle_modifiers(struct wl_listener *listener_ptr,
++@@ -479,6 +885,9 @@ void handle_modifiers(struct wl_listener *listener_ptr,
 +     wlmim_keyboard_t *keyboard_ptr = BS_CONTAINER_OF(
 +         listener_ptr, wlmim_keyboard_t, modifiers_listener);
 + 
@@ -3186,11 +3857,12 @@ index 0000000..118e6e4
 +     wlmim_report_activity(keyboard_ptr->input_manager_ptr);
 +     wlmim_set_keyboard_group_index(
 +         keyboard_ptr->input_manager_ptr,
-+@@ -507,12 +831,14 @@ void handle_modifiers(struct wl_listener *listener_ptr,
++@@ -507,12 +916,16 @@ void handle_modifiers(struct wl_listener *listener_ptr,
 + static void _wlmim_keyboard_test_parse(bs_test_t *test_ptr);
 + static void _wlmim_keyboard_test_rmlvo(bs_test_t *test_ptr);
 + static void _wlmim_keyboard_test_file(bs_test_t *test_ptr);
 ++static void _wlmim_keyboard_test_devices(bs_test_t *test_ptr);
+++static void _wlmim_keyboard_test_acute(bs_test_t *test_ptr);
 + 
 + /** Test cases for the keyboard. */
 + static const bs_test_case_t   _wlmim_keyboard_test_cases[] = {
@@ -3198,10 +3870,11 @@ index 0000000..118e6e4
 +     { true, "rmlvo", _wlmim_keyboard_test_rmlvo },
 +     { true, "file", _wlmim_keyboard_test_file },
 ++    { true, "devices", _wlmim_keyboard_test_devices },
+++    { true, "acute", _wlmim_keyboard_test_acute },
 +     BS_TEST_CASE_SENTINEL()
 + };
 + 
-+@@ -525,7 +851,7 @@ void _wlmim_keyboard_test_parse(bs_test_t *test_ptr)
++@@ -525,7 +938,7 @@ void _wlmim_keyboard_test_parse(bs_test_t *test_ptr)
 + {
 +     bspl_dict_t *d = bspl_dict_from_object(
 +         bspl_create_object_from_plist_string(
@@ -3210,7 +3883,7 @@ index 0000000..118e6e4
 +     BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, d);
 + 
 +     struct wlmim_keyboard_options o = {};
-+@@ -535,6 +861,8 @@ void _wlmim_keyboard_test_parse(bs_test_t *test_ptr)
++@@ -535,6 +948,8 @@ void _wlmim_keyboard_test_parse(bs_test_t *test_ptr)
 + 
 +     BS_TEST_VERIFY_EQ(test_ptr, 123, o.repeat.delay);
 +     BS_TEST_VERIFY_EQ(test_ptr, 45, o.repeat.rate);
@@ -3219,7 +3892,7 @@ index 0000000..118e6e4
 +     bspl_dict_unref(d);
 + }
 + 
-+@@ -586,4 +914,55 @@ void _wlmim_keyboard_test_file(bs_test_t *test_ptr)
++@@ -586,4 +1001,240 @@ void _wlmim_keyboard_test_file(bs_test_t *test_ptr)
 +     bspl_dict_unref(d);
 + }
 + 
@@ -3274,12 +3947,211 @@ index 0000000..118e6e4
 ++    bspl_dict_unref(d);
 ++}
 ++
+++/** The seat, for @ref _wlmim_keyboard_test_forward. */
+++static struct wlr_seat *_wlmim_keyboard_test_seat_ptr;
+++/** Keys the client got: Keycode, and 'P' or 'R'. */
+++static char _wlmim_keyboard_test_keys[64];
+++
+++/** Root element's keyboard_event: To the seat, as to a surface. */
+++static bool _wlmim_keyboard_test_forward(
+++    __UNUSED__ wlmtk_element_t *element_ptr,
+++    struct wlr_keyboard_key_event *event_ptr)
+++{
+++    wlr_seat_keyboard_notify_key(
+++        _wlmim_keyboard_test_seat_ptr, event_ptr->time_msec,
+++        event_ptr->keycode, event_ptr->state);
+++    return true;
+++}
+++
+++/** Root element's keyboard_sym: Not used. */
+++static bool _wlmim_keyboard_test_sym(
+++    __UNUSED__ wlmtk_element_t *element_ptr,
+++    __UNUSED__ xkb_keysym_t keysym,
+++    __UNUSED__ enum xkb_key_direction direction,
+++    __UNUSED__ uint32_t modifiers)
+++{
+++    return false;
+++}
+++
+++/** Seat grab's key: Records, eg. "40P 40R ". */
+++static void _wlmim_keyboard_test_grab_key(
+++    __UNUSED__ struct wlr_seat_keyboard_grab *grab_ptr,
+++    __UNUSED__ uint32_t time_msec,
+++    uint32_t keycode,
+++    uint32_t state)
+++{
+++    size_t len = strlen(_wlmim_keyboard_test_keys);
+++    snprintf(_wlmim_keyboard_test_keys + len,
+++             sizeof(_wlmim_keyboard_test_keys) - len, "%"PRIu32"%c ",
+++             keycode, WL_KEYBOARD_KEY_STATE_PRESSED == state ? 'P' : 'R');
+++}
+++
+++/** Seat grab's modifiers: Nothing to do. */
+++static void _wlmim_keyboard_test_grab_modifiers(
+++    __UNUSED__ struct wlr_seat_keyboard_grab *grab_ptr,
+++    __UNUSED__ const struct wlr_keyboard_modifiers *modifiers_ptr) {}
+++
+++/** A key of the user. */
+++static void _wlmim_keyboard_test_key(
+++    struct wlr_keyboard *wlr_keyboard_ptr,
+++    uint32_t keycode,
+++    bool pressed)
+++{
+++    struct wlr_keyboard_key_event e = {
+++        .time_msec = 1, .keycode = keycode, .update_state = true,
+++        .state = pressed ? WL_KEYBOARD_KEY_STATE_PRESSED :
+++        WL_KEYBOARD_KEY_STATE_RELEASED };
+++    wlr_keyboard_notify_key(wlr_keyboard_ptr, &e);
+++}
+++
+++/* ------------------------------------------------------------------------- */
+++/**
+++ * The accent held back is the seat's, and the client gets no release of a
+++ * key it did not get the press of. Two keyboards, US international: The
+++ * apostrophe is the dead acute, AltGr and comma give the cedilla.
+++ */
+++void _wlmim_keyboard_test_acute(bs_test_t *test_ptr)
+++{
+++    static const struct wlr_keyboard_grab_interface grab_interface = {
+++        .key = _wlmim_keyboard_test_grab_key,
+++        .modifiers = _wlmim_keyboard_test_grab_modifiers,
+++    };
+++    static const struct wlr_keyboard_impl keyboard_impl = { .name = "test" };
+++    struct wl_display *d = wl_display_create();
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, d);
+++    struct wlr_seat *seat_ptr = wlr_seat_create(d, "seat0");
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, seat_ptr);
+++    _wlmim_keyboard_test_seat_ptr = seat_ptr;
+++    bspl_dict_t *cfg = bspl_dict_from_object(
+++        bspl_create_object_from_plist_string(
+++            "{Keyboard={XkbRMLVO={Rules=evdev;Model=pc105;Layout=us;"
+++            "Variant=intl;};Repeat={Delay=300;Rate=25;};"
+++            "AcuteCedilla=Always;};}"));
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, cfg);
+++    wlmim_t *im_ptr = wlmim_input_manager_create(
+++        d, NULL, NULL, seat_ptr, cfg, NULL, NULL);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, im_ptr);
+++    struct xkb_keymap *k = wlmim_keyboard_xkb_from_config(cfg);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, k);
+++    wlmtk_fake_element_t *fe_ptr = wlmtk_fake_element_create();
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, fe_ptr);
+++    fe_ptr->element.vmt.keyboard_event = _wlmim_keyboard_test_forward;
+++    fe_ptr->element.vmt.keyboard_sym = _wlmim_keyboard_test_sym;
+++    struct wlmim_keyboard_options o = {
+++        .repeat = { 25, 300 }, .acute_cedilla = WLMIM_ACUTE_CEDILLA_ALWAYS };
+++    struct wlr_keyboard a, b;
+++    wlr_keyboard_init(&a, &keyboard_impl, "A");
+++    wlr_keyboard_init(&b, &keyboard_impl, "B");
+++    wlmim_keyboard_t *ka_ptr = wlmim_keyboard_create(
+++        im_ptr, k, &o, &a, seat_ptr, &fe_ptr->element);
+++    wlmim_keyboard_t *kb_ptr = wlmim_keyboard_create(
+++        im_ptr, k, &o, &b, seat_ptr, &fe_ptr->element);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, ka_ptr);
+++    BS_TEST_VERIFY_NEQ_OR_RETURN(test_ptr, NULL, kb_ptr);
+++    struct wlr_seat_keyboard_grab grab = { .interface = &grab_interface };
+++    wlr_seat_keyboard_start_grab(seat_ptr, &grab);
+++    // Not a surface: The grab gets the keys. Just for having a focus.
+++    seat_ptr->keyboard_state.focused_surface = (struct wlr_surface*)&grab;
+++
+++    // The cedilla, as the key_send typing it: AltGr and comma.
+++    struct wlmim_key lv3;
+++    BS_TEST_VERIFY_TRUE(
+++        test_ptr,
+++        wlmim_key_lookup(k, 0, 0, XKB_KEY_ISO_Level3_Shift, &lv3));
+++    char cedilla[32];
+++    snprintf(cedilla, sizeof(cedilla), "%"PRIu32"P 51P 51R %"PRIu32"R ",
+++             lv3.keycode, lv3.keycode);
+++    char expected[64];
+++
+++    // Accent and C: The cedilla, and no release of either key.
+++    _wlmim_keyboard_test_keys[0] = '\0';
+++    _wlmim_keyboard_test_key(&a, KEY_APOSTROPHE, true);
+++    _wlmim_keyboard_test_key(&a, KEY_APOSTROPHE, false);
+++    _wlmim_keyboard_test_key(&a, KEY_C, true);
+++    _wlmim_keyboard_test_key(&a, KEY_C, false);
+++    BS_TEST_VERIFY_STREQ(test_ptr, cedilla, _wlmim_keyboard_test_keys);
+++
+++    // The accent on A, C on B: The cedilla, as the client would compose.
+++    // Then A on B and X on A, as typed.
+++    _wlmim_keyboard_test_keys[0] = '\0';
+++    _wlmim_keyboard_test_key(&a, KEY_APOSTROPHE, true);
+++    _wlmim_keyboard_test_key(&b, KEY_C, true);
+++    _wlmim_keyboard_test_key(&a, KEY_APOSTROPHE, false);
+++    _wlmim_keyboard_test_key(&b, KEY_C, false);
+++    _wlmim_keyboard_test_key(&b, KEY_A, true);
+++    _wlmim_keyboard_test_key(&b, KEY_A, false);
+++    _wlmim_keyboard_test_key(&a, KEY_X, true);
+++    _wlmim_keyboard_test_key(&a, KEY_X, false);
+++    snprintf(expected, sizeof(expected), "%s30P 30R 45P 45R ", cedilla);
+++    BS_TEST_VERIFY_STREQ(test_ptr, expected, _wlmim_keyboard_test_keys);
+++
+++    // The accent on A, X on B: The accent is typed first, by A.
+++    _wlmim_keyboard_test_keys[0] = '\0';
+++    _wlmim_keyboard_test_key(&a, KEY_APOSTROPHE, true);
+++    _wlmim_keyboard_test_key(&a, KEY_APOSTROPHE, false);
+++    _wlmim_keyboard_test_key(&b, KEY_X, true);
+++    _wlmim_keyboard_test_key(&b, KEY_X, false);
+++    BS_TEST_VERIFY_STREQ(
+++        test_ptr, "40P 40R 45P 45R ", _wlmim_keyboard_test_keys);
+++
+++    // Held back, then the focus changes: The new focus is told the key is
+++    // down. It gets the release, then. The accent is dropped.
+++    _wlmim_keyboard_test_keys[0] = '\0';
+++    _wlmim_keyboard_test_key(&a, KEY_APOSTROPHE, true);
+++    wlr_seat_set_keyboard(seat_ptr, &a);
+++    struct wlr_seat_keyboard_focus_change_event event = {
+++        .seat = seat_ptr,
+++        .old_surface = seat_ptr->keyboard_state.focused_surface,
+++        .new_surface = seat_ptr->keyboard_state.focused_surface };
+++    wl_signal_emit(&seat_ptr->keyboard_state.events.focus_change, &event);
+++    _wlmim_keyboard_test_key(&a, KEY_APOSTROPHE, false);
+++    _wlmim_keyboard_test_key(&a, KEY_C, true);
+++    _wlmim_keyboard_test_key(&a, KEY_C, false);
+++    BS_TEST_VERIFY_STREQ(
+++        test_ptr, "40R 46P 46R ", _wlmim_keyboard_test_keys);
+++
+++    // The accent's keyboard is gone: Dropped.
+++    _wlmim_keyboard_test_keys[0] = '\0';
+++    _wlmim_keyboard_test_key(&a, KEY_APOSTROPHE, true);
+++    wlmim_keyboard_destroy(ka_ptr);
+++    _wlmim_keyboard_test_key(&b, KEY_X, true);
+++    _wlmim_keyboard_test_key(&b, KEY_X, false);
+++    BS_TEST_VERIFY_STREQ(test_ptr, "45P 45R ", _wlmim_keyboard_test_keys);
+++
+++    seat_ptr->keyboard_state.focused_surface = NULL;
+++    wlr_seat_keyboard_end_grab(seat_ptr);
+++    wlmim_keyboard_destroy(kb_ptr);
+++    wlr_seat_set_keyboard(seat_ptr, NULL);
+++    wlr_keyboard_finish(&a);
+++    wlr_keyboard_finish(&b);
+++    wlmim_input_manager_destroy(im_ptr);
+++    xkb_keymap_unref(k);
+++    wlmtk_element_destroy(&fe_ptr->element);
+++    bspl_dict_unref(cfg);
+++    wlr_seat_destroy(seat_ptr);
+++    wl_display_destroy(d);
+++}
+++
 + /* == End of keyboard.c ==================================================== */
 +diff --git a/src/input/keyboard.h b/src/input/keyboard.h
-+index 67872e4e..1865c06e 100644
++index 67872e4e..d903550c 100644
 +--- a/src/input/keyboard.h
 ++++ b/src/input/keyboard.h
-+@@ -37,6 +37,19 @@ typedef struct _wlmim_keyboard_t wlmim_keyboard_t;
++@@ -25,11 +25,13 @@
++ #include <libbase/plist.h>
++ #include <stdint.h>
++ 
+++#include "key_send.h"
++ #include "manager.h"
++ #include "toolkit/toolkit.h"
++ 
++ struct wlr_keyboard;
++ struct wlr_seat;
+++struct wlr_surface;
++ struct xkb_keymap;
++ 
++ /** Type of the keyboard handle. */
++@@ -37,6 +39,34 @@ typedef struct _wlmim_keyboard_t wlmim_keyboard_t;
 + /** Forward declaration. */
 + typedef struct _wlmtk_element_t wlmtk_element_t;
 + 
@@ -3296,10 +4168,25 @@ index 0000000..118e6e4
 ++    WLMIM_ACUTE_CEDILLA_ALWAYS,
 ++};
 ++
+++/**
+++ * An acute accent held back, see @ref wlmim_keyboard_options::acute_cedilla.
+++ * One for the seat: Its client composes the keys of all keyboards as one.
+++ */
+++struct wlmim_acute {
+++    /** The accent's key. */
+++    struct wlmim_key          key;
+++    /** The keyboard whose key it is. */
+++    wlmim_keyboard_t          *keyboard_ptr;
+++    /** The surface it was typed for. NULL if none is held back. */
+++    struct wlr_surface        *wlr_surface_ptr;
+++    /** Whether the last key was Multi_key. An accent belongs to it, then. */
+++    bool                      composing;
+++};
+++
 + /** Options for the keyboard. */
 + struct wlmim_keyboard_options {
 +     /** Key repeat options. */
-+@@ -46,6 +59,14 @@ struct wlmim_keyboard_options {
++@@ -46,6 +76,14 @@ struct wlmim_keyboard_options {
 +         /** Delay in milliseconds before initiating repeats. */
 +         uint64_t              delay;
 +     } repeat;
@@ -3314,7 +4201,7 @@ index 0000000..118e6e4
 + };
 + 
 + /**
-+@@ -100,6 +121,39 @@ void wlmim_keyboard_configure(
++@@ -100,6 +138,40 @@ void wlmim_keyboard_configure(
 +  */
 + struct xkb_keymap *wlmim_keyboard_xkb_from_config(bspl_dict_t *dict_ptr);
 + 
@@ -3341,6 +4228,7 @@ index 0000000..118e6e4
 ++ *
 ++ * Starts from the 'XkbRMLVO' of the 'Keyboard' dict. 'Model', 'Layout' and
 ++ * 'Variant' replace the value there, the options of 'AddOptions' are added.
+++ * A 'Layout' also drops the variant there, that is for another layout.
 ++ *
 ++ * @param config_dict_ptr     The configuration, with the `Keyboard` dict.
 ++ * @param device_dict_ptr     The item of the array.
@@ -3355,7 +4243,7 @@ index 0000000..118e6e4
 + extern const bspl_enum_desc_t wlmim_keyboard_modifiers[];
 + 
 +diff --git a/src/input/manager.c b/src/input/manager.c
-+index 1cf3466a..d0218fa2 100644
++index 1cf3466a..6eb07b82 100644
 +--- a/src/input/manager.c
 ++++ b/src/input/manager.c
 +@@ -24,11 +24,14 @@
@@ -3381,7 +4269,7 @@ index 0000000..118e6e4
 + #include "keyboard.h"
 + #include "pointer.h"
 + 
-+@@ -87,6 +91,21 @@ struct _wlmim_t {
++@@ -87,6 +91,23 @@ struct _wlmim_t {
 + 
 +     /** Active XKB keymap (if dynamically set). */
 +     struct xkb_keymap         *xkb_keymap_ptr;
@@ -3400,10 +4288,12 @@ index 0000000..118e6e4
 ++    wlmim_own_compose_callback_t own_compose_callback;
 ++    /** Argument to @ref wlmim_t::own_compose_callback. */
 ++    void                      *own_compose_ud_ptr;
+++    /** The acute accent held back. For the seat, not by keyboard. */
+++    struct wlmim_acute        acute;
 + 
 +     /** wlroots seat. */
 +     struct wlr_seat           *wlr_seat_ptr;
-+@@ -123,6 +142,16 @@ struct wlmim_device {
++@@ -123,6 +144,16 @@ struct wlmim_device {
 +     wlmim_t                   *input_manager_ptr;
 + };
 + 
@@ -3420,7 +4310,7 @@ index 0000000..118e6e4
 + /** Internal struct holding a keybinding. */
 + struct _wlmim_keybinding_t {
 +     /** Node within @ref wlmim_t::keybindings. */
-+@@ -135,6 +164,8 @@ struct _wlmim_keybinding_t {
++@@ -135,6 +166,8 @@ struct _wlmim_keybinding_t {
 + 
 + /** Argument to @ref _wlmim_process_keybinding. */
 + struct _wlmim_process_arg {
@@ -3429,7 +4319,7 @@ index 0000000..118e6e4
 +     /** Keysym. */
 +     xkb_keysym_t keysym;
 +     /** Modifiers currently set. */
-+@@ -181,6 +212,14 @@ static bool _wlmim_process_keybinding(
++@@ -181,6 +214,14 @@ static bool _wlmim_process_keybinding(
 + static void _wlmim_unbind_node(
 +     bs_dllist_node_t *dlnode_ptr,
 +     void *ud_ptr);
@@ -3444,7 +4334,7 @@ index 0000000..118e6e4
 + 
 + /* == Data ================================================================= */
 + 
-+@@ -239,6 +278,9 @@ wlmim_t *wlmim_input_manager_create(
++@@ -239,6 +280,9 @@ wlmim_t *wlmim_input_manager_create(
 +         return NULL;
 +     }
 + 
@@ -3454,7 +4344,7 @@ index 0000000..118e6e4
 +     if (!bspl_decode_dict(
 +             config_dict_ptr,
 +             _wlmim_manager_config,
-+@@ -337,6 +379,7 @@ void wlmim_input_manager_destroy(wlmim_t *input_manager_ptr)
++@@ -337,6 +381,7 @@ void wlmim_input_manager_destroy(wlmim_t *input_manager_ptr)
 +         xkb_keymap_unref(input_manager_ptr->xkb_keymap_ptr);
 +         input_manager_ptr->xkb_keymap_ptr = NULL;
 +     }
@@ -3462,7 +4352,7 @@ index 0000000..118e6e4
 + 
 +     free(input_manager_ptr);
 + }
-+@@ -549,6 +592,10 @@ bool wlmim_input_manager_reconfigure(
++@@ -549,6 +594,10 @@ bool wlmim_input_manager_reconfigure(
 +     bspl_decoded_destroy(_wlmim_manager_config, new_ptr);
 +     free(new_ptr);
 + 
@@ -3473,7 +4363,7 @@ index 0000000..118e6e4
 +     // Applies the keymap and the keyboard options to all keyboards.
 +     wlmim_input_manager_set_keymap(input_manager_ptr, xkb_keymap_ptr);
 +     xkb_keymap_unref(xkb_keymap_ptr);
-+@@ -596,6 +643,9 @@ void wlmim_unbind_key(
++@@ -596,6 +645,9 @@ void wlmim_unbind_key(
 +     wlmim_t *input_manager_ptr,
 +     wlmim_keybinding_t *keybinding_ptr)
 + {
@@ -3483,7 +4373,7 @@ index 0000000..118e6e4
 +     bs_dllist_remove(
 +         &input_manager_ptr->keybindings,
 +         &keybinding_ptr->dlnode);
-+@@ -621,7 +671,11 @@ bool wlmim_process_key(
++@@ -621,7 +673,11 @@ bool wlmim_process_key(
 +         if (im_ptr->key_grab_callback(
 +                 keysym, modifiers, im_ptr->key_grab_ud_ptr)) return true;
 +     }
@@ -3496,7 +4386,7 @@ index 0000000..118e6e4
 +     return bs_dllist_any(&im_ptr->keybindings, _wlmim_process_keybinding, &a);
 + }
 + 
-+@@ -641,6 +695,113 @@ bool wlmim_has_key_grab(wlmim_t *im_ptr)
++@@ -641,6 +697,119 @@ bool wlmim_has_key_grab(wlmim_t *im_ptr)
 +     return NULL != im_ptr->key_grab_callback;
 + }
 + 
@@ -3607,10 +4497,16 @@ index 0000000..118e6e4
 ++    }
 ++}
 ++
+++/* ------------------------------------------------------------------------- */
+++struct wlmim_acute *wlmim_acute_state(wlmim_t *input_manager_ptr)
+++{
+++    return &input_manager_ptr->acute;
+++}
+++
 + /* ------------------------------------------------------------------------- */
 + const struct wlmim_cursor_options *wlmim_cursor_options(
 +     wlmim_t *input_manager_ptr)
-+@@ -667,7 +828,7 @@ void _wlmim_add_input_device(
++@@ -667,7 +836,7 @@ void _wlmim_add_input_device(
 +     case WLR_INPUT_DEVICE_KEYBOARD:
 +         handle_ptr = wlmim_keyboard_create(
 +             input_manager_ptr,
@@ -3619,7 +4515,7 @@ index 0000000..118e6e4
 +             &input_manager_ptr->keyboard_options,
 +             wlr_keyboard_from_input_device(wlr_input_device_ptr),
 +             input_manager_ptr->wlr_seat_ptr,
-+@@ -947,7 +1108,8 @@ void _wlmim_device_configure_keyboard(
++@@ -947,7 +1116,8 @@ void _wlmim_device_configure_keyboard(
 +     if (device_ptr->wlr_input_device_ptr->type == WLR_INPUT_DEVICE_KEYBOARD) {
 +         wlmim_keyboard_configure(
 +             device_ptr->handle_ptr,
@@ -3629,7 +4525,7 @@ index 0000000..118e6e4
 +             &input_manager_ptr->keyboard_options);
 +     }
 + }
-+@@ -1005,7 +1167,107 @@ bool _wlmim_process_keybinding(bs_dllist_node_t *dlnode_ptr, void *ud_ptr)
++@@ -1005,7 +1175,107 @@ bool _wlmim_process_keybinding(bs_dllist_node_t *dlnode_ptr, void *ud_ptr)
 +     if (keybinding_combo_ptr->ignore_case &&
 +         arg_ptr->keysym != xkb_keysym_to_lower(bound_ks) &&
 +         arg_ptr->keysym != xkb_keysym_to_upper(bound_ks)) return false;
@@ -3738,7 +4634,7 @@ index 0000000..118e6e4
 + }
 + 
 + /* ------------------------------------------------------------------------- */
-+@@ -1035,10 +1297,13 @@ static const bs_test_case_t   _wlmim_test_cases[] = {
++@@ -1035,10 +1305,13 @@ static const bs_test_case_t   _wlmim_test_cases[] = {
 + const bs_test_set_t wlmim_test_set = BS_TEST_SET(
 +     true, "manager", _wlmim_test_cases);
 + 
@@ -3753,7 +4649,7 @@ index 0000000..118e6e4
 + }
 + 
 + /** Test helper: A grab that consumes the press if `*ud_ptr` says so. */
-+@@ -1108,7 +1373,37 @@ void _wlmim_test_bind(bs_test_t *test_ptr)
++@@ -1108,7 +1381,37 @@ void _wlmim_test_bind(bs_test_t *test_ptr)
 +     BS_TEST_VERIFY_TRUE(test_ptr, wlmim_process_key(&im, XKB_KEY_b, 0));
 +     wlmim_set_key_grab(&im, NULL, NULL);
 + 
@@ -3792,7 +4688,7 @@ index 0000000..118e6e4
 + }
 + 
 +diff --git a/src/input/manager.h b/src/input/manager.h
-+index 02984480..acb18ca3 100644
++index 02984480..78d16a43 100644
 +--- a/src/input/manager.h
 ++++ b/src/input/manager.h
 +@@ -37,6 +37,7 @@
@@ -3812,7 +4708,7 @@ index 0000000..118e6e4
 + };
 + 
 + /**
-+@@ -455,6 +458,70 @@ bool wlmim_process_key(
++@@ -455,6 +458,73 @@ bool wlmim_process_key(
 +     xkb_keysym_t keysym,
 +     uint32_t modifiers);
 + 
@@ -3880,9 +4776,30 @@ index 0000000..118e6e4
 ++/** @return Whether acute and C are to give a cedilla, right now. */
 ++bool wlmim_acute_cedilla(wlmim_t *input_manager_ptr);
 ++
+++/** @return The seat's acute accent held back, see `struct wlmim_acute`. */
+++struct wlmim_acute *wlmim_acute_state(wlmim_t *input_manager_ptr);
+++
 + /** @return A pointer to @ref _wlmim_t::cursor_options. */
 + const struct wlmim_cursor_options *wlmim_cursor_options(
 +     wlmim_t *input_manager_ptr);
++diff --git a/tests/data/app_keys/all/big-wm/app-keys.conf b/tests/data/app_keys/all/big-wm/app-keys.conf
++new file mode 100644
++index 00000000..ef5c4da8
++--- /dev/null
+++++ b/tests/data/app_keys/all/big-wm/app-keys.conf
++@@ -0,0 +1,12 @@
+++; Rules for the unit test: "all" in [default] and [desktop].
+++[desktop]
+++Open = exec:files
+++all = none
+++
+++[terminal]
+++match = xterm
+++Copy = Ctrl+Shift+C
+++
+++[default]
+++Copy = Ctrl+C
+++all = native
 +diff --git a/tests/data/app_keys/system/big-wm/app-keys.conf b/tests/data/app_keys/system/big-wm/app-keys.conf
 +new file mode 100644
 +index 00000000..cba98abc
@@ -3967,33 +4884,40 @@ index 0000000..118e6e4
 +         &wlmaker_appicons_test_set,
 +         &wlmaker_clip_grid_test_set,
 +         &wlmaker_config_test_set,
++-- 
++2.56.1
++
 diff --git a/wlmaker/PKGBUILD b/wlmaker/PKGBUILD
-index 46bb763..1c1b9d0 100644
+index 46bb763..632f2fb 100644
 --- a/wlmaker/PKGBUILD
 +++ b/wlmaker/PKGBUILD
-@@ -527,6 +527,21 @@
+@@ -527,6 +527,25 @@
  #   0233  Mover pelo menu não troca o monitor guardado enquanto ele está
  #         desligado, e a gaveta abre para o lado certo ao lado de um painel
  #         mais largo que meia tela
 +#   0234  WindowRaise e WindowLower (Alt+seta para cima/baixo) funcionam, e
-+#         WindowRaiseLower alterna (tecla Front), também com uma janela em
-+#         tela cheia em outro monitor
++#         WindowRaiseLower (tecla Front) faz como o Window Maker: sobe se
++#         outra janela por cima a cobre, senão desce; tela cheia não conta
 +#   0235  Teclas de função por aplicativo (Copiar, Colar, Desfazer, Ajuda...
 +#         do Sun Type 6: ação AppKey e big-wm/app-keys.conf; a seção do
 +#         usuário soma os padrões aos do sistema; os modificadores saem pelas
 +#         teclas do mapa, como no ctrl:swapcaps, e a letra que falta no
-+#         layout atual vem de outro layout); mapa de teclado próprio de um
++#         layout atual vem de outro layout; Hyper, Meta e Level5 seguros
++#         são soltos durante o envio); mapa de teclado próprio de um
 +#         aparelho (Keyboard.Devices); ´c é ç também no Chromium e no
-+#         Electron, inclusive Flatpak e Snap (Keyboard.AcuteCedilla); volume
++#         Electron, inclusive Flatpak e Snap (Keyboard.AcuteCedilla; o acento
++#         guardado é do assento, não de um teclado, e o programa não recebe
++#         a soltura de uma tecla que não viu apertar); volume
 +#         e brilho repetem com a tecla segurada, só pelo teclado que a
 +#         segura; com a tela bloqueada, só o bloqueio, os terminais virtuais,
-+#         o volume e o brilho respondem (os outros atalhos agiam por trás do
-+#         bloqueio); a tecla de bloquear (XF86ScreenSaver) pode ser usada num
++#         o volume e o brilho respondem, também com bind_with_logo, e nenhum
++#         atalho da roda do mouse (os outros agiam por trás do bloqueio); "all"
++#         vale também em [default] e [desktop]; a tecla de bloquear (XF86ScreenSaver) pode ser usada num
 +#         atalho
  #   libbase-0003  plist: uma string só é escrita sem aspas com bytes de
  #         identificador ASCII (no pt_BR.UTF-8 a regex [a-z] casava "á": o menu
  #         do wlmtool e qualquer plist com acento escrito nesse idioma não eram
-@@ -536,7 +551,7 @@
+@@ -536,7 +555,7 @@
  #         wlmaker
  pkgname=wlmaker
  pkgver=0.8.r96.g5576886
@@ -4002,7 +4926,7 @@ index 46bb763..1c1b9d0 100644
  epoch=1
  _commit=557688606d048acad951b1d6df02529f25bea7cf
  _libbase_commit=c64929f728804af44b1a06d6492efd5122465461
-@@ -799,6 +814,8 @@ _patches=(
+@@ -799,6 +818,8 @@ _patches=(
    0231-clip-Publish-where-the-Dock-and-the-Clip-are.patch
    0232-wlmdock-Restoring-the-defaults-keeps-launchers-witho.patch
    0233-clip-Moving-by-the-menu-keeps-the-stored-output.patch
@@ -4011,12 +4935,15 @@ index 46bb763..1c1b9d0 100644
  )
  source=(
    "git+https://github.com/phkaeser/wlmaker.git#commit=${_commit}"
-@@ -1036,6 +1053,8 @@ sha256sums=('7b05e9cf7d18e1e32ea915ba1c8f171069d61c5adc2f9f295c28bc051d5f201a'
+@@ -1036,6 +1057,8 @@ sha256sums=('7b05e9cf7d18e1e32ea915ba1c8f171069d61c5adc2f9f295c28bc051d5f201a'
              '014809c902189690c5ff5ca79f8fce0ce85e2d7f7f48728f767a931f047f2c1b'
              '1338af3b410c1472fb5ade4bd1e0531dfa7d54bf6d97e62a2409bc8633cdd4e4'
              '96a599d75c5f0b22ab5905574188663833c4e2bc90f308f179098f4d5fb1f7f1'
-+            '6623c9a80f0678ba30b7102e4c5d3563d0c762df706d20f293371294cbdb3cee'
-+            '052ee624335ffc95f6fd971f5e1624270807d791b894f0c6302a9f0b7a2b5d60'
++            '4fa8593679efa10e3a45efb6c080f18a72df5f45caeeac790e838b9a865d931c'
++            '0bbb46e7bf0e4b3d44f7fa2a23f65be82e2ef6771f304fa4835a4091f2416f59'
              '64abe5f8deb7d5dbe587c0459a6e8acb1e1e4bcf41deb3f0260eb83251af17cb'
              '14af6e01a2fd6f593e815d917a2185da0337d1e82070597abdb3938f8890b698'
              'bd064e59e0608a9af1e70b95fb49697331d58088f09125d19023a1f48eabb7b5'
+-- 
+2.56.1
+

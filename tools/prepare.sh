@@ -31,7 +31,9 @@ for repo in big-wm packages; do
 		echo "prepare: patches/$repo vazio" >&2
 		exit 1
 	fi
+	# Sem a configuração do usuário que atrapalharia: assinatura e ganchos.
 	git -C "$dest/$repo" -c user.name=prepare -c user.email=prepare@localhost \
+		-c commit.gpgsign=false -c core.hooksPath=/dev/null \
 		am -q --whitespace=nowarn "${patches[@]}"
 	echo "prepare: $repo $commit + ${#patches[@]} patch(es)"
 done

@@ -1,6 +1,8 @@
-# Confere os patches contra o main do big-wm e do packages (tools/check.sh) e
-# compila o windowmaker e o wlmaker com eles, pelo mesmo script do CI do
-# packages. Não usa segredos e não publica nada.
+# Confere os patches contra o main do big-wm e do packages (tools/check.sh),
+# roda a suíte inteira do big-wm com o patch e o empacota, e compila o
+# windowmaker e o wlmaker com os deles, pelo mesmo script do CI do packages.
+# Os jobs são independentes: uma falha num não esconde o resultado dos
+# outros. Não usa segredos e não publica nada.
 name: CI
 
 on:
@@ -57,9 +59,55 @@ jobs:
           chown -R builder: "$GITHUB_WORKSPACE"
           su builder -c tools/check.sh
 
+  big-wm:
+    name: big-wm (tests/run.sh e makepkg)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      # O mesmo do CI do big-wm.
+      image: docker.io/manjarolinux/base@sha256:a411decb8d219cb4b16b39618e9aa8ce8228acad9cba5b10420f804a20ca5c84
+    steps:
+      - name: Preparar ambiente
+        run: |
+          # As mesmas dependências do CI do big-wm.
+          for attempt in 1 2 3; do
+            pacman -Syu --noconfirm --needed base-devel git python desktop-file-utils librsvg shellcheck \
+              meson gtk3 gtk-layer-shell wayland wayland-protocols libx11 gettext \
+              libxi libxfixes libxext libxcursor libxrandr libxres cairo gdk-pixbuf2 libxcb \
+              xcb-util-keysyms libev pixman xorg-server-xvfb adwaita-cursors \
+              grub freetype2 gsfonts xdg-utils python-gobject python-cairo libdbusmenu-gtk3 \
+              libxss xorg-xset \
+              && break
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::pacman falhou em 3 tentativas"
+              exit 1
+            fi
+            sleep 20
+          done
+          sed -i 's/^#\(pt_BR\.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+          locale-gen >/dev/null
+          id builder >/dev/null 2>&1 || useradd -m builder
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Aplicar o patch
+        run: |
+          chown -R builder: "$GITHUB_WORKSPACE"
+          su builder -c 'tools/prepare.sh /tmp/w'
+
+      - name: tests/run.sh
+        run: su builder -c 'cd /tmp/w/big-wm && tests/run.sh'
+
+      - name: makepkg
+        run: |
+          su builder -c 'cd /tmp/w/big-wm/pkgbuild &&
+            BIGWM_SOURCE="git+file:///tmp/w/big-wm#commit=$(git -C .. rev-parse HEAD)" makepkg --nodeps --noconfirm'
+          ls -l /tmp/w/big-wm/pkgbuild/*.pkg.tar.zst
+
   build:
     name: Build ${{ matrix.package }}
-    needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     container:

@@ -57,23 +57,25 @@ Compose no X11 e a cedilha.
 | Volume e brilho não fazem nada no X11 | Nenhum programa da sessão X11 atendia as teclas multimídia | `CommandKeys` no Window Maker |
 
 O diagnóstico completo, com os códigos lidos do teclado, está em
-[docs/01-diagnostico.md](docs/01-diagnostico.md). Uma revisão do código antes
-da publicação achou e corrigiu falhas do próprio trabalho (bloqueio sem
-`XDG_RUNTIME_DIR`, regras do usuário que apagavam as do sistema, atalhos com
-`ctrl:swapcaps` e com layouts não latinos, entre outras); a lista está em
+[docs/01-diagnostico.md](docs/01-diagnostico.md). Duas revisões do código,
+antes e depois da publicação, acharam e corrigiram falhas do próprio trabalho
+(bloqueio sem `XDG_RUNTIME_DIR`, regras do usuário que apagavam as do
+sistema, um hwdb que escondia as atualizações do sistema, uma tecla que o
+Window Maker pegava de volta sem fim, atalhos que valiam com a tela
+bloqueada, entre outras); a lista está em
 [docs/03-validacao.md](docs/03-validacao.md#revisão).
 
-## ⌨️ O que cada tecla faz
+## 🎹 O que cada tecla faz
 
 | Tecla | No programa em foco | Na área de trabalho |
 |---|---|---|
-| **Help** | F1 | Atalhos do Big WindowMaker |
+| **Help** | F1 | Atalhos do Big WindowMaker (com o `big-wm-welcome`) |
 | **Stop** | Esc | |
 | **Again** | Refazer (Ctrl+Shift+Z; Ctrl+Y no LibreOffice, GIMP...) | |
-| **Props** | Propriedades do item | Preferências |
+| **Props** | Propriedades do item no gerenciador de arquivos; nos outros programas, as preferências | Preferências |
 | **Undo** | Desfazer | |
 | **Front** | Põe a janela na frente ou no fundo | |
-| **Copy**, **Cut**, **Paste** | Copiar, recortar, colar. Num terminal, Copy e Paste usam Ctrl+Shift e **nunca interrompem o programa** | |
+| **Copy**, **Cut**, **Paste** | Copiar, recortar, colar. Nos terminais conhecidos (foot, kitty, Konsole, GNOME Terminal e outros), Copy e Paste usam Ctrl+Shift e **não interrompem o programa** | |
 | **Open** | Abrir | Pasta pessoal |
 | **Find** | Localizar | |
 | **Compose** | Compose, vírgula, c = ç; AltGr+4 = € | |
@@ -101,9 +103,14 @@ os que já estavam. O padrão, comentado, fica em
 
 ### Big WindowMaker
 
-Vem nos pacotes `big-wm-session`, `wlmaker` (`1:0.8.r96.g5576886-28` ou mais
-novo) e `windowmaker` (`1:0.96.0.r130.g558e67f-29` ou mais novo). Depois de
-atualizar, saia da sessão e entre de novo, e confira:
+Virá nos pacotes `big-wm-session`, `wlmaker` (`1:0.8.r96.g5576886-28` ou mais
+novo) e `windowmaker` (`1:0.96.0.r130.g558e67f-29` ou mais novo) quando os
+patches forem aceitos no [big-wm](https://github.com/big-windowmaker/big-wm) e
+no [packages](https://github.com/big-windowmaker/packages). Até lá, os pacotes
+saem daqui: `tools/prepare.sh /tmp/w` e `makepkg -si` em
+`/tmp/w/big-wm/pkgbuild`, `/tmp/w/packages/wlmaker` e
+`/tmp/w/packages/windowmaker`. Depois de instalar, saia da sessão e entre de
+novo, e confira:
 
 ```console
 $ big-wm-keyboard
@@ -123,7 +130,13 @@ qualquer distribuição com systemd:
 
 ```sh
 sudo install -Dm644 standalone/61-big-wm-sun-type6.hwdb /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb
-sudo systemd-hwdb update
+# Recompila onde o hwdb do sistema já está: em /usr (Arch, Manjaro), um
+# /etc/udev/hwdb.bin novo esconderia as atualizações seguintes do sistema.
+if [ -e /usr/lib/udev/hwdb.bin ] && [ ! -e /etc/udev/hwdb.bin ]; then
+	sudo systemd-hwdb --usr update
+else
+	sudo systemd-hwdb update
+fi
 sudo udevadm trigger --subsystem-match=input --action=change
 ```
 
@@ -137,6 +150,10 @@ No X11, para a tecla Compose compor e AltGr+4 fazer €, só neste teclado:
 ```sh
 sudo install -Dm644 standalone/61-big-wm-sun-type6.conf /etc/X11/xorg.conf.d/61-big-wm-sun-type6.conf
 ```
+
+O arquivo dá a este teclado só `compose:menu,eurosign:4`: as opções que o
+`localectl` tem para os outros teclados (como `grp:alt_shift_toggle`) não
+valem nele. Se você usa alguma, acrescente-a no `XkbOptions` do arquivo.
 
 Para a cedilha nos programas GTK, Qt e X11, copie
 [`standalone/XCompose`](standalone/XCompose) para `~/.XCompose` (ou
@@ -155,6 +172,7 @@ standalone/             hwdb, Xorg e XCompose, para qualquer distribuição
 docs/                   diagnóstico, implementação e validação
 tools/prepare.sh        clona os dois repositórios e aplica os patches
 tools/check.sh          confere tudo (o que o CI roda)
+LICENSES/Apache-2.0.txt licença dos patches do wlmaker
 ```
 
 ## 🔧 Conferir e compilar
@@ -166,10 +184,13 @@ tools/prepare.sh /tmp/w   # só prepara os clones com os patches
 
 O `tools/check.sh` precisa de `git`, `bash` e `python`. O `shellcheck`, o
 `msgfmt`, o `systemd-hwdb` e o `makepkg` (que confere a `.SRCINFO` inteira)
-entram na conferência quando estão instalados.
+entram na conferência quando estão instalados; o que ficou de fora aparece na
+última linha. Do ShellCheck, só reprova um aviso que o patch traz: os que já
+existem no big-wm de base aparecem como aviso.
 
-O CI faz o mesmo e depois compila o `windowmaker` e o `wlmaker` com os
-patches, com os testes de cada um, pelo
+O CI faz o mesmo, roda a suíte inteira do big-wm (`tests/run.sh`) com o patch
+e o empacota, e compila o `windowmaker` e o `wlmaker` com os patches, com os
+testes de cada um, pelo
 [`ci/build-package.sh`](https://github.com/big-windowmaker/packages/blob/main/ci/build-package.sh)
 do packages. Para levar o trabalho aos repositórios de destino:
 
@@ -178,15 +199,29 @@ tools/prepare.sh /tmp/w
 cd /tmp/w/big-wm && git log --oneline -1    # o commit pronto, para um PR
 ```
 
-## ↩️ Desfazer
+## 🔙 Desfazer
+
+Nos comandos abaixo, "recompilar o hwdb" é o mesmo `if` de
+[Outras distribuições](#outras-distribuições) (no Arch e no Manjaro,
+`sudo systemd-hwdb --usr update`).
 
 | O quê | Como |
 |---|---|
-| Na conta | `big-wm-keyboard undo` (tira só o que foi posto) |
-| A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb update` e reconectar o teclado. **A lua volta a desligar o computador.** |
-| Compose no X11 | Uma `InputClass` em `/etc/X11/xorg.conf.d` para `0430:0005` com `XkbOptions ""` |
+| Na conta | `big-wm-keyboard undo` (tira só o que o `apply` pôs e continua como foi posto) |
+| A lua, pacote do Big WindowMaker | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb`, recompilar o hwdb e reconectar o teclado. **A lua volta a desligar o computador.** |
+| A lua, instalada pelo `standalone/` | `sudo rm /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb`, recompilar o hwdb e reconectar o teclado. **A lua volta a desligar o computador.** |
+| Compose no X11, pacote | `NoExtract = usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` no `/etc/pacman.conf` e `sudo rm /usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf`. Sem o arquivo, a sessão também deixa de pôr as opções. |
+| Compose no X11, `standalone/` | `sudo rm /etc/X11/xorg.conf.d/61-big-wm-sun-type6.conf` |
 
-## ⚠️ Limites conhecidos
+Uma `InputClass` em `/etc/X11/xorg.conf.d` não desfaz o arquivo do pacote: o
+Xorg lê o `/usr/share/X11/xorg.conf.d` depois, e ele vence.
+
+Quem rodou `systemd-hwdb update` (sem `--usr`) no Arch ou no Manjaro tem um
+`/etc/udev/hwdb.bin` que nenhum pacote instalou e que esconde as atualizações
+do hwdb do sistema: `pacman -Qo /etc/udev/hwdb.bin` diz que é de ninguém.
+Apague-o e recompile com `sudo systemd-hwdb --usr update`.
+
+## 🚧 Limites conhecidos
 
 - **VSCodium:** com o foco no terminal embutido, Undo suspende o programa
   (`Ctrl+Z`). De fora, o terminal e o editor são a mesma janela.
@@ -195,7 +230,12 @@ cd /tmp/w/big-wm && git log --oneline -1    # o commit pronto, para um PR
 - **X11 sem layout no `localectl`:** a tecla Compose só neste teclado precisa
   do `xorg-xinput`.
 - **X11 em máquinas virtuais e jogos:** a tecla vai à janela por um evento
-  sintético, que alguns programas ignoram. No Wayland ela passa de verdade.
+  sintético (`XSendEvent`), que alguns programas ignoram (o xterm, por
+  padrão). No Wayland ela passa de verdade.
+- **X11, Sun conectado no meio da sessão:** até o próximo login ele fica sem
+  as opções do `localectl` (como `grp:alt_shift_toggle`), só com as dele.
+- **Terminal que não está na lista:** Copy envia Ctrl+C. Acrescente-o num
+  `match` do seu `~/.config/big-wm/app-keys.conf`.
 - As ações com o teclado físico numa sessão com os pacotes instalados ainda
   dependem do [roteiro de validação](docs/03-validacao.md#roteiro-com-o-teclado).
   Os códigos de todas as teclas já foram conferidos no teclado real.
@@ -208,8 +248,10 @@ cd /tmp/w/big-wm && git log --oneline -1    # o commit pronto, para um PR
 
 ## 📄 Licença
 
-GPL-2.0-or-later, como o big-wm. Os patches do wlmaker seguem a licença dele
-(Apache-2.0), e o do Window Maker, a do Window Maker (GPL-2.0-or-later).
+GPL-2.0-or-later, como o big-wm ([LICENSE](LICENSE)). Os patches do wlmaker
+seguem a licença dele, Apache-2.0
+([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)), e o do Window Maker, a
+do Window Maker (GPL-2.0-or-later).
 
 ## 🌎 In English
 
@@ -221,7 +263,7 @@ in Big WindowMaker, on X11 (Window Maker) and Wayland (wlmaker):
   remaps it to `KEY_COFFEE` (lock the screen).
 - **Help, Stop, Again, Props, Undo, Front, Copy, Open, Paste, Find and Cut**
   do what their labels say in the focused application, per application
-  (`app-keys.conf`). In a terminal, Copy never sends Ctrl+C.
+  (`app-keys.conf`). In the known terminals, Copy never sends Ctrl+C.
 - **Volume, mute and brightness** with an on-screen value; Shift+volume sets
   the brightness of the focused monitor (backlight or DDC/CI).
 - **Acute + c gives ç** everywhere, Chromium and Electron included.
@@ -229,8 +271,9 @@ in Big WindowMaker, on X11 (Window Maker) and Wayland (wlmaker):
 This repository holds the patches for
 [big-wm](https://github.com/big-windowmaker/big-wm) and
 [packages](https://github.com/big-windowmaker/packages), ready for `git am`,
-and a CI that applies them, runs the tests and builds the patched wlmaker and
-Window Maker. [`standalone/`](standalone/) has the hwdb rule, the Xorg
+and a CI that applies them, runs the tests and builds the patched big-wm,
+wlmaker and Window Maker. Until the patches are merged, build the packages
+from here (`tools/prepare.sh` and `makepkg`). [`standalone/`](standalone/) has the hwdb rule, the Xorg
 snippet and an XCompose file that work on any distribution (see
 [Outras distribuições](#outras-distribuições) for the commands). The
 documentation in `docs/` is in Brazilian Portuguese.

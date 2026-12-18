@@ -19,14 +19,15 @@ flowchart LR
 | Arquivo | Pacote | Papel |
 |---|---|---|
 | `data/udev/61-big-wm-sun-type6.hwdb` | big-wm-session | `70066` vira `coffee`, só no `b0003v0430p0005` |
-| `pkgbuild/big-wm-session.install` | big-wm-session | Relê só os eventos do `0430:0005` já conectado, para valer sem reiniciar |
+| `pkgbuild/big-wm-session.install` | big-wm-session | Recompila o hwdb no `/usr` (como o hook do systemd) e relê só os eventos do `0430:0005` já conectado, para valer sem reiniciar |
 | `data/xorg/61-big-wm-sun-type6.conf` | big-wm-session | X11: `compose:menu,eurosign:4` só neste teclado |
 | `data/app-keys.conf` | big-wm-session | O que cada tecla faz em cada aplicativo, nas duas sessões |
 | `session/bin/big-wm-app-key` | big-wm-session | X11: digita o atalho da regra (xdotool) |
+| `session/lib/big-wm-send-key` | big-wm-session | X11: `native` entrega a tecla à janela por `XSendEvent` |
 | `session/bin/big-wm-media` | big-wm-session | Volume, mudo e brilho com o valor confirmado |
 | `session/bin/big-wm-keyboard` | big-wm-session | Perfil do usuário: estado, pôr, tirar, migrar |
 | `session/bin/big-wm-lock` | big-wm-session | Um bloqueio só por vez e aviso quando falha |
-| `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout |
+| `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout, modelo ou opções |
 | `wlmaker` 0234, 0235 | packages | Ações e opções novas do compositor |
 | `windowmaker` 0039 | packages | `CommandKeys` |
 
@@ -38,7 +39,10 @@ flowchart LR
   tecla ao aplicativo e `none` não faz nada. Os modificadores saem pelas
   teclas que o mapa tem para eles (com `ctrl:swapcaps`, o Ctrl é o Caps), e
   uma letra que o layout em uso não tem (russo, grego) vem de outro layout.
+  Hyper, Meta ou Level5 seguros são soltos durante o envio e voltam depois.
 - **`WindowRaiseLower`**, e `WindowRaise` e `WindowLower`, que não faziam nada.
+  Como no Window Maker: a janela sobe se outra por cima a cobre; se nada a
+  cobre, desce. Uma janela em tela cheia não conta.
 - **`Repeat`** como terceiro item de um atalho: no máximo dez execuções por
   segundo, e para ao soltar. Só o teclado que segura a tecla repete.
 - **`Keyboard.Devices`**: opções, modelo, layout ou variante de um teclado só,
@@ -47,20 +51,32 @@ flowchart LR
   wlmaker). Segura o acento agudo até a tecla seguinte; se for c, entrega
   `ccedilla`; se não, entrega o acento e a tecla como vieram. Reconhece o
   Chromium também em Flatpak e Snap. Se o foco muda, o acento guardado é
-  descartado, como o aplicativo faria.
+  descartado, como o aplicativo faria. O acento é do assento, não de um
+  teclado: ´ num teclado e c no outro também dão ç. O aplicativo não recebe a
+  soltura de uma tecla cujo aperto foi guardado.
 - **Tela bloqueada**: só volume, mudo, brilho, troca de console e o próprio
-  bloqueio continuam valendo.
+  bloqueio continuam valendo, também com `bind_with_logo`. Nenhum atalho da
+  roda do mouse vale.
+- **`app-keys.conf`** é lido junto com os atalhos: depois de editá-lo, o
+  `big-wm-keyboard reload` (ou ReloadConfiguration) relê. `[desktop]` vale
+  quando nada tem o foco do teclado; um painel ou lançador em foco conta como
+  programa sem nome e recebe `[default]`.
 
 ## Window Maker
 
 `CommandKeys` em `~/GNUstep/Defaults/WindowMaker`: tecla = comando, com
 `Repeat` (volume e brilho) ou `Release` (executa ao soltar, para a tecla
-digitada não se misturar com a que está apertada). Uma janela com "Não ligar
-teclas" nos atributos continua recebendo todas.
+digitada não se misturar com a que está apertada). Uma janela com "Não
+associar atalhos de teclado" nos atributos continua recebendo todas.
+
+Os keycodes de cada tecla são procurados de novo quando o teclado ou o layout
+muda e quando o `xmodmap` muda o mapa. Uma tecla segurada é reconhecida pela
+autorrepetição do servidor (`xset r rate`), não por um tempo fixo.
 
 ## Regras por aplicativo
 
-`/usr/share/big-wm/app-keys.conf` é comentado. O usuário cria
+`/usr/share/big-wm/app-keys.conf` é comentado e lido como o inih do wlmaker
+o lê (`nome = valor` ou `nome: valor`, linha recuada continua a anterior). O usuário cria
 `~/.config/big-wm/app-keys.conf` só com o que muda:
 
 ```ini
@@ -77,6 +93,8 @@ antes, e um `match` nela acrescenta padrões. `;` depois de um espaço começa u
 comentário. As duas sessões leem o arquivo do mesmo jeito.
 
 No Wayland, `big-wm-keyboard reload` relê. No X11 vale na tecla seguinte.
+`all = valor` numa seção vale para todas as teclas dela, também em
+`[default]` e `[desktop]`.
 
 ## Volume e brilho
 
@@ -112,6 +130,11 @@ vez por conta:
 3. Um wlmaker sem `AppKey` recusaria a configuração inteira: com ele, as
    teclas não entram, e saem se o pacote for rebaixado.
 4. O `~/.XCompose` só é criado em português e se não existir.
+5. O que entrou fica anotado em `~/.config/big-wm/migrations/*.json`. O
+   `undo` tira só isso, e só o que continua como foi posto: uma tecla que o
+   usuário já tinha, igual à do padrão, fica.
+6. Um arquivo que não dá para ler ou gravar não interrompe o login: fica uma
+   linha no diário.
 
 A sincronização do WPrefs não mexe nestas teclas.
 
@@ -120,8 +143,14 @@ A sincronização do WPrefs não mexe nestas teclas.
 | O quê | Como |
 |---|---|
 | Na conta | `big-wm-keyboard undo` (tira só o que foi posto) |
-| A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb update` e reconectar o teclado. **A tecla volta a desligar o computador.** |
-| Compose no X11 | `/etc/X11/xorg.conf.d` com uma `InputClass` para `0430:0005` e `XkbOptions ""` |
+| A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb --usr update` e reconectar o teclado. **A tecla volta a desligar o computador.** |
+| Compose no X11 | `NoExtract = usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` no `/etc/pacman.conf` e `sudo rm /usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf`. Sem o arquivo, a sessão também não põe as opções. Um `InputClass` em `/etc/X11/xorg.conf.d` não serve: o Xorg lê o `/usr/share` depois. |
+
+O hwdb é recompilado com `--usr`, como faz o hook do systemd do Arch: sem ele,
+o `systemd-hwdb update` grava um `/etc/udev/hwdb.bin`, que passa a valer no
+lugar do `/usr/lib/udev/hwdb.bin` e esconde as atualizações seguintes. Quem
+tem um `/etc/udev/hwdb.bin` que nenhum pacote instalou pode apagá-lo e rodar
+`sudo systemd-hwdb --usr update`.
 
 ## Limites conhecidos
 
@@ -132,5 +161,18 @@ A sincronização do WPrefs não mexe nestas teclas.
 - **X11 sem layout no `localectl`:** a tecla Compose só neste teclado precisa
   do `xorg-xinput`.
 - **X11 nas máquinas virtuais e jogos:** a tecla é entregue à janela por um
-  evento sintético, que alguns programas ignoram. No Wayland ela passa de
-  verdade.
+  evento sintético (`XSendEvent`), que alguns programas ignoram (o xterm, por
+  padrão). No Wayland ela passa de verdade.
+- **X11, Sun conectado no meio da sessão:** o Xorg dá a ele só
+  `compose:menu,eurosign:4`, sem as opções do `localectl` (como
+  `grp:alt_shift_toggle`), até o próximo login. Quem usa opções no
+  `localectl` pode repeti-las no `XkbOptions` de uma cópia do
+  `61-big-wm-sun-type6.conf`.
+- **Copy e Paste num terminal** só usam Ctrl+Shift nos terminais da seção
+  `[terminal]`. Num terminal que não está lá, Copy envia Ctrl+C: acrescente o
+  nome dele num `match` do arquivo do usuário.
+- **Props** abre as propriedades do item nos gerenciadores de arquivos da
+  seção `[filemanager]`. Nos outros programas e na área de trabalho, abre as
+  preferências.
+- **Help na área de trabalho** abre os atalhos pelo `big-wm-welcome`; sem ele
+  instalado, não faz nada.

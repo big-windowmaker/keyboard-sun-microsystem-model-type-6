@@ -1,6 +1,6 @@
-From 59e2874220aef817965fe84356dad16f5f0479a9 Mon Sep 17 00:00:00 2001
+From 374999a00a665673f224a14754a5f07c069d2f41 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Fri, 18 Dec 2026 14:40:59 -0300
+Date: Fri, 18 Dec 2026 15:49:28 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -11,17 +11,20 @@ O Sun Type 6 USB (0430:0005) inteiro nas duas sessões:
 
 - A lua (HID 0x70066) chegava como KEY_POWER e desligava o computador:
   uma regra de hwdb, só para este teclado, a troca por KEY_COFFEE, que
-  bloqueia a tela. O big-wm-session.install relê o teclado já conectado.
+  bloqueia a tela. O big-wm-session.install recompila o hwdb no /usr
+  (como o hook do systemd) e relê o teclado já conectado.
 - Help, Stop, Again, Props, Undo, Front, Copy, Open, Paste, Find e Cut
   fazem o que está escrito nelas, por aplicativo (app-keys.conf): AppKey
-  no wlmaker, big-wm-app-key (xdotool) no X11. Num terminal, Copy nunca
-  manda Ctrl+C.
+  no wlmaker, big-wm-app-key (xdotool) no X11; "native" entrega a tecla
+  por XSendEvent (big-wm-send-key), que o atalho do Window Maker não pega
+  de novo. Nos terminais conhecidos, Copy nunca manda Ctrl+C.
 - big-wm-media: volume e mudo na saída em uso, e o brilho do monitor em
   foco com Shift (brightnessctl ou ddcutil), com o valor na tela.
 - big-wm-lock: um bloqueio só por vez e aviso quando nenhum bloqueador
   abre.
 - big-wm-keyboard: estado, pôr, tirar e migrar o perfil da conta; o
-  firstrun migra uma vez as contas que já existem.
+  firstrun migra uma vez as contas que já existem. O que entra fica
+  anotado, e o undo tira só isso.
 - No X11, a tecla Compose e o € só neste teclado (xorg.conf.d), e
   ~/.XCompose com o ç em pt_BR.
 
@@ -30,41 +33,42 @@ docs/sun-type6. Precisa do wlmaker -28 e do windowmaker -29 do packages.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- Makefile                           |   8 +
+ Makefile                           |   9 +
  README.md                          |  34 +-
  data/GNUstep/Defaults/WindowMaker  |  27 ++
- data/app-keys.conf                 |  95 ++++++
- data/udev/61-big-wm-sun-type6.hwdb |  12 +
+ data/app-keys.conf                 |  95 +++++
+ data/udev/61-big-wm-sun-type6.hwdb |  13 +
  data/wlmaker/Config.plist.in       |  48 ++-
  data/xorg/61-big-wm-sun-type6.conf |  11 +
  docs/README.md                     |   3 +
- docs/guia-do-usuario.md            |  19 ++
- docs/sun-type6/01-diagnostico.md   |  75 +++++
- docs/sun-type6/02-implementacao.md | 136 ++++++++
- docs/sun-type6/03-validacao.md     | 199 +++++++++++
+ docs/guia-do-usuario.md            |  19 +
+ docs/sun-type6/01-diagnostico.md   |  75 ++++
+ docs/sun-type6/02-implementacao.md | 178 +++++++++
+ docs/sun-type6/03-validacao.md     | 233 ++++++++++++
  pkgbuild/PKGBUILD                  |  23 +-
- pkgbuild/big-wm-session.install    |  28 ++
+ pkgbuild/big-wm-session.install    |  30 ++
  po/POTFILES                        |   2 +
- po/big-wm.pot                      | 307 ++++++++++-------
- po/es.po                           | 313 ++++++++++-------
- po/pt_BR.po                        | 311 ++++++++++-------
- session/bin/big-wm-app-key         | 163 +++++++++
+ po/big-wm.pot                      | 307 +++++++++------
+ po/es.po                           | 313 +++++++++------
+ po/pt_BR.po                        | 311 +++++++++------
+ session/bin/big-wm-app-key         | 178 +++++++++
  session/bin/big-wm-firstrun        |  22 +-
- session/bin/big-wm-keyboard        | 518 +++++++++++++++++++++++++++++
- session/bin/big-wm-lock            |  58 +++-
- session/bin/big-wm-media           | 272 +++++++++++++++
+ session/bin/big-wm-keyboard        | 586 +++++++++++++++++++++++++++++
+ session/bin/big-wm-lock            |  62 ++-
+ session/bin/big-wm-media           | 307 +++++++++++++++
  session/bin/big-wm-open            |  12 +-
  session/bin/startbigwm             |   4 +-
- session/lib/big-wm-keyboard.sh     |  24 ++
+ session/lib/big-wm-keyboard.sh     |  34 ++
+ session/lib/big-wm-send-key        | 123 ++++++
  tests/integration/idle.sh          |   7 +-
- tests/run.sh                       |  21 +-
- tests/sun-type6/lock.sh            |  88 +++++
- tests/sun-type6/media.sh           | 141 ++++++++
- tests/sun-type6/profile.sh         | 195 +++++++++++
+ tests/run.sh                       |  25 +-
+ tests/sun-type6/lock.sh            |  89 +++++
+ tests/sun-type6/media.sh           | 157 ++++++++
+ tests/sun-type6/profile.sh         | 309 +++++++++++++++
  welcome/big-wm-welcome             |   4 +-
  welcome/bigwmwelcome/ui.py         |  18 +-
  welcome/po/big-wm-welcome.pot      |   2 +-
- 34 files changed, 2817 insertions(+), 383 deletions(-)
+ 35 files changed, 3285 insertions(+), 385 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 data/udev/61-big-wm-sun-type6.hwdb
  create mode 100644 data/xorg/61-big-wm-sun-type6.conf
@@ -75,12 +79,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100755 session/bin/big-wm-app-key
  create mode 100755 session/bin/big-wm-keyboard
  create mode 100755 session/bin/big-wm-media
+ create mode 100755 session/lib/big-wm-send-key
  create mode 100755 tests/sun-type6/lock.sh
  create mode 100755 tests/sun-type6/media.sh
  create mode 100755 tests/sun-type6/profile.sh
 
 diff --git a/Makefile b/Makefile
-index efb103d..760f16c 100644
+index efb103d..f891b7e 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -44,6 +44,7 @@ SESSION_BIN = startbigwm big-wm-firstrun big-wm-session-ctl big-wm-open big-wm-n
@@ -91,7 +96,15 @@ index efb103d..760f16c 100644
                big-wm-hp big-wm-scrcpy big-wm-airplay big-wm-compositor big-wm-screen-reader
  WAYLAND_BIN = startbigwm-wayland big-wm-tray big-wm-dockapps big-wm-dock-settings big-wm-wprefs-sync big-wm-about big-wm-exit
  
-@@ -441,6 +442,13 @@ install-session: $(MIC_TRAY)
+@@ -379,6 +380,7 @@ install-session: $(MIC_TRAY)
+ 	$(INSTALL_BIN) session/lib/big-wm-dock-clock $(DESTDIR)$(LIBDIR)/big-wm/big-wm-dock-clock
+ 	$(INSTALL_BIN) session/lib/big-wm-dock-commands $(DESTDIR)$(LIBDIR)/big-wm/big-wm-dock-commands
+ 	$(INSTALL_BIN) session/lib/big-wm-clip-add $(DESTDIR)$(LIBDIR)/big-wm/big-wm-clip-add
++	$(INSTALL_BIN) session/lib/big-wm-send-key $(DESTDIR)$(LIBDIR)/big-wm/big-wm-send-key
+ 	# Aplicativos de terceiros que falhavam calados nas sessões (HPLIP sem
+ 	# PyQt5, scrcpy sem aparelho, UxPlay sem Avahi/firewall): entradas de
+ 	# menu próprias (OnlyShowIn=WindowMaker;wlmaker) que chamam os wrappers;
+@@ -441,6 +443,13 @@ install-session: $(MIC_TRAY)
  	sed -f data/dunstrc-dark.sed data/dunstrc >$(DESTDIR)$(PKGDATADIR)/dunstrc-dark
  	chmod 644 $(DESTDIR)$(PKGDATADIR)/dunstrc-dark
  	$(INSTALL_DATA) data/picom.conf $(DESTDIR)$(PKGDATADIR)/picom.conf
@@ -333,10 +346,10 @@ index 0000000..1400383
 +Cut = Ctrl+X
 diff --git a/data/udev/61-big-wm-sun-type6.hwdb b/data/udev/61-big-wm-sun-type6.hwdb
 new file mode 100644
-index 0000000..af50715
+index 0000000..88857a3
 --- /dev/null
 +++ b/data/udev/61-big-wm-sun-type6.hwdb
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,13 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
 +# Sun Type 6 USB (0430:0005): a tecla da lua envia o código HID "Power"
@@ -346,7 +359,8 @@ index 0000000..af50715
 +#
 +# Só este teclado: o botão do gabinete, a tampa e os outros teclados não
 +# mudam. Desfazer: um arquivo vazio de mesmo nome em /etc/udev/hwdb.d,
-+# "systemd-hwdb update" e reconectar o teclado.
++# recompilar o hwdb ("systemd-hwdb --usr update" no Arch e no Manjaro, onde
++# ele fica em /usr) e reconectar o teclado.
 +evdev:input:b0003v0430p0005*
 + KEYBOARD_KEY_70066=coffee
 diff --git a/data/wlmaker/Config.plist.in b/data/wlmaker/Config.plist.in
@@ -562,10 +576,10 @@ index 0000000..5e2e9a8
 +`~/.XCompose`.
 diff --git a/docs/sun-type6/02-implementacao.md b/docs/sun-type6/02-implementacao.md
 new file mode 100644
-index 0000000..0a76749
+index 0000000..14eb979
 --- /dev/null
 +++ b/docs/sun-type6/02-implementacao.md
-@@ -0,0 +1,136 @@
+@@ -0,0 +1,178 @@
 +# Sun Type 6 USB: implementação
 +
 +Nada residente foi acrescentado. Cada tecla é atendida por quem já a recebe:
@@ -587,14 +601,15 @@ index 0000000..0a76749
 +| Arquivo | Pacote | Papel |
 +|---|---|---|
 +| `data/udev/61-big-wm-sun-type6.hwdb` | big-wm-session | `70066` vira `coffee`, só no `b0003v0430p0005` |
-+| `pkgbuild/big-wm-session.install` | big-wm-session | Relê só os eventos do `0430:0005` já conectado, para valer sem reiniciar |
++| `pkgbuild/big-wm-session.install` | big-wm-session | Recompila o hwdb no `/usr` (como o hook do systemd) e relê só os eventos do `0430:0005` já conectado, para valer sem reiniciar |
 +| `data/xorg/61-big-wm-sun-type6.conf` | big-wm-session | X11: `compose:menu,eurosign:4` só neste teclado |
 +| `data/app-keys.conf` | big-wm-session | O que cada tecla faz em cada aplicativo, nas duas sessões |
 +| `session/bin/big-wm-app-key` | big-wm-session | X11: digita o atalho da regra (xdotool) |
++| `session/lib/big-wm-send-key` | big-wm-session | X11: `native` entrega a tecla à janela por `XSendEvent` |
 +| `session/bin/big-wm-media` | big-wm-session | Volume, mudo e brilho com o valor confirmado |
 +| `session/bin/big-wm-keyboard` | big-wm-session | Perfil do usuário: estado, pôr, tirar, migrar |
 +| `session/bin/big-wm-lock` | big-wm-session | Um bloqueio só por vez e aviso quando falha |
-+| `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout |
++| `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout, modelo ou opções |
 +| `wlmaker` 0234, 0235 | packages | Ações e opções novas do compositor |
 +| `windowmaker` 0039 | packages | `CommandKeys` |
 +
@@ -606,7 +621,10 @@ index 0000000..0a76749
 +  tecla ao aplicativo e `none` não faz nada. Os modificadores saem pelas
 +  teclas que o mapa tem para eles (com `ctrl:swapcaps`, o Ctrl é o Caps), e
 +  uma letra que o layout em uso não tem (russo, grego) vem de outro layout.
++  Hyper, Meta ou Level5 seguros são soltos durante o envio e voltam depois.
 +- **`WindowRaiseLower`**, e `WindowRaise` e `WindowLower`, que não faziam nada.
++  Como no Window Maker: a janela sobe se outra por cima a cobre; se nada a
++  cobre, desce. Uma janela em tela cheia não conta.
 +- **`Repeat`** como terceiro item de um atalho: no máximo dez execuções por
 +  segundo, e para ao soltar. Só o teclado que segura a tecla repete.
 +- **`Keyboard.Devices`**: opções, modelo, layout ou variante de um teclado só,
@@ -615,20 +633,32 @@ index 0000000..0a76749
 +  wlmaker). Segura o acento agudo até a tecla seguinte; se for c, entrega
 +  `ccedilla`; se não, entrega o acento e a tecla como vieram. Reconhece o
 +  Chromium também em Flatpak e Snap. Se o foco muda, o acento guardado é
-+  descartado, como o aplicativo faria.
++  descartado, como o aplicativo faria. O acento é do assento, não de um
++  teclado: ´ num teclado e c no outro também dão ç. O aplicativo não recebe a
++  soltura de uma tecla cujo aperto foi guardado.
 +- **Tela bloqueada**: só volume, mudo, brilho, troca de console e o próprio
-+  bloqueio continuam valendo.
++  bloqueio continuam valendo, também com `bind_with_logo`. Nenhum atalho da
++  roda do mouse vale.
++- **`app-keys.conf`** é lido junto com os atalhos: depois de editá-lo, o
++  `big-wm-keyboard reload` (ou ReloadConfiguration) relê. `[desktop]` vale
++  quando nada tem o foco do teclado; um painel ou lançador em foco conta como
++  programa sem nome e recebe `[default]`.
 +
 +## Window Maker
 +
 +`CommandKeys` em `~/GNUstep/Defaults/WindowMaker`: tecla = comando, com
 +`Repeat` (volume e brilho) ou `Release` (executa ao soltar, para a tecla
-+digitada não se misturar com a que está apertada). Uma janela com "Não ligar
-+teclas" nos atributos continua recebendo todas.
++digitada não se misturar com a que está apertada). Uma janela com "Não
++associar atalhos de teclado" nos atributos continua recebendo todas.
++
++Os keycodes de cada tecla são procurados de novo quando o teclado ou o layout
++muda e quando o `xmodmap` muda o mapa. Uma tecla segurada é reconhecida pela
++autorrepetição do servidor (`xset r rate`), não por um tempo fixo.
 +
 +## Regras por aplicativo
 +
-+`/usr/share/big-wm/app-keys.conf` é comentado. O usuário cria
++`/usr/share/big-wm/app-keys.conf` é comentado e lido como o inih do wlmaker
++o lê (`nome = valor` ou `nome: valor`, linha recuada continua a anterior). O usuário cria
 +`~/.config/big-wm/app-keys.conf` só com o que muda:
 +
 +```ini
@@ -645,6 +675,8 @@ index 0000000..0a76749
 +comentário. As duas sessões leem o arquivo do mesmo jeito.
 +
 +No Wayland, `big-wm-keyboard reload` relê. No X11 vale na tecla seguinte.
++`all = valor` numa seção vale para todas as teclas dela, também em
++`[default]` e `[desktop]`.
 +
 +## Volume e brilho
 +
@@ -680,6 +712,11 @@ index 0000000..0a76749
 +3. Um wlmaker sem `AppKey` recusaria a configuração inteira: com ele, as
 +   teclas não entram, e saem se o pacote for rebaixado.
 +4. O `~/.XCompose` só é criado em português e se não existir.
++5. O que entrou fica anotado em `~/.config/big-wm/migrations/*.json`. O
++   `undo` tira só isso, e só o que continua como foi posto: uma tecla que o
++   usuário já tinha, igual à do padrão, fica.
++6. Um arquivo que não dá para ler ou gravar não interrompe o login: fica uma
++   linha no diário.
 +
 +A sincronização do WPrefs não mexe nestas teclas.
 +
@@ -688,8 +725,14 @@ index 0000000..0a76749
 +| O quê | Como |
 +|---|---|
 +| Na conta | `big-wm-keyboard undo` (tira só o que foi posto) |
-+| A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb update` e reconectar o teclado. **A tecla volta a desligar o computador.** |
-+| Compose no X11 | `/etc/X11/xorg.conf.d` com uma `InputClass` para `0430:0005` e `XkbOptions ""` |
++| A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb --usr update` e reconectar o teclado. **A tecla volta a desligar o computador.** |
++| Compose no X11 | `NoExtract = usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` no `/etc/pacman.conf` e `sudo rm /usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf`. Sem o arquivo, a sessão também não põe as opções. Um `InputClass` em `/etc/X11/xorg.conf.d` não serve: o Xorg lê o `/usr/share` depois. |
++
++O hwdb é recompilado com `--usr`, como faz o hook do systemd do Arch: sem ele,
++o `systemd-hwdb update` grava um `/etc/udev/hwdb.bin`, que passa a valer no
++lugar do `/usr/lib/udev/hwdb.bin` e esconde as atualizações seguintes. Quem
++tem um `/etc/udev/hwdb.bin` que nenhum pacote instalou pode apagá-lo e rodar
++`sudo systemd-hwdb --usr update`.
 +
 +## Limites conhecidos
 +
@@ -700,14 +743,27 @@ index 0000000..0a76749
 +- **X11 sem layout no `localectl`:** a tecla Compose só neste teclado precisa
 +  do `xorg-xinput`.
 +- **X11 nas máquinas virtuais e jogos:** a tecla é entregue à janela por um
-+  evento sintético, que alguns programas ignoram. No Wayland ela passa de
-+  verdade.
++  evento sintético (`XSendEvent`), que alguns programas ignoram (o xterm, por
++  padrão). No Wayland ela passa de verdade.
++- **X11, Sun conectado no meio da sessão:** o Xorg dá a ele só
++  `compose:menu,eurosign:4`, sem as opções do `localectl` (como
++  `grp:alt_shift_toggle`), até o próximo login. Quem usa opções no
++  `localectl` pode repeti-las no `XkbOptions` de uma cópia do
++  `61-big-wm-sun-type6.conf`.
++- **Copy e Paste num terminal** só usam Ctrl+Shift nos terminais da seção
++  `[terminal]`. Num terminal que não está lá, Copy envia Ctrl+C: acrescente o
++  nome dele num `match` do arquivo do usuário.
++- **Props** abre as propriedades do item nos gerenciadores de arquivos da
++  seção `[filemanager]`. Nos outros programas e na área de trabalho, abre as
++  preferências.
++- **Help na área de trabalho** abre os atalhos pelo `big-wm-welcome`; sem ele
++  instalado, não faz nada.
 diff --git a/docs/sun-type6/03-validacao.md b/docs/sun-type6/03-validacao.md
 new file mode 100644
-index 0000000..6e4cbce
+index 0000000..990076c
 --- /dev/null
 +++ b/docs/sun-type6/03-validacao.md
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,233 @@
 +# Sun Type 6 USB: validação
 +
 +Dezembro de 2026. O que foi testado, como, e o que ainda depende das mãos no
@@ -826,7 +882,7 @@ index 0000000..6e4cbce
 +
 +| Conjunto | Resultado |
 +|---|---|
-+| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 27 e 57 verificações, todas certas (eram 10, 26 e 56 antes da revisão) |
++| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 70 verificações, todas certas (eram 10, 26 e 56 antes das revisões) |
 +| `tests/run.sh` inteiro | 91 certas e 1 falha, corrigida em seguida |
 +| ShellCheck, lint de textos, catálogos | Sem erros |
 +
@@ -864,14 +920,48 @@ index 0000000..6e4cbce
 +| `AcuteCedilla` | O resultado da detecção do Chromium ficava guardado pelo número do processo, que se repete; Flatpak não era reconhecido | Sem cache; os arquivos são procurados na raiz do próprio processo | sim, sem o Flatpak |
 +| `AcuteCedilla` | O acento guardado esperava a superfície antiga, que podia já não existir | Descartado quando o foco muda | não |
 +| `WindowRaiseLower` | Com uma janela em tela cheia em outro monitor, a janela do topo nunca descia | A tela cheia não conta como topo | sim |
-+| `CommandKeys` | Só o primeiro código de cada tecla era capturado; teclas fora do mapa na partida se perdiam; duas teclas seguradas ao mesmo tempo se atrapalhavam; sem `DetectableAutoRepeat`, o modo `Release` disparava a cada repetição | Todos os códigos, de novo a cada troca de mapa, estado por tecla e repetição reconhecida também sem a extensão; aviso quando a tecla tira um atalho ou o modo é inválido | não; compila sem avisos |
++| `CommandKeys` | Só o primeiro código de cada tecla era capturado; teclas fora do mapa na partida se perdiam; duas teclas seguradas ao mesmo tempo se atrapalhavam; sem `DetectableAutoRepeat`, o modo `Release` disparava a cada repetição | Até quatro códigos, de novo quando o teclado ou o layout muda, estado por tecla e repetição reconhecida também sem a extensão; aviso quando a tecla tira um atalho ou o modo é inválido | não |
 +| `packages` | O `.SRCINFO` do `wlmaker` e do `windowmaker` não acompanhava o `PKGBUILD` | Gerado de novo | sim, no `tools/check.sh` do repositório keyboard-sun-microsystem-model-type-6 |
 +
-+Depois da revisão, os testes do wlmaker (30 de 30) passaram de novo com a
-+árvore corrigida, e o `makepkg` aplicou todos os patches e conferiu as somas.
-+O `tests/run.sh` inteiro também passou de novo (88 verificações), sem
-+ShellCheck, Xvfb e `/dev/uinput` nesta estação: as partes que dependem deles
-+ficam para o CI.
++### Segunda revisão
++
++Depois da publicação, três revisões independentes (wlmaker; Window Maker, CI
++e documentação; big-wm) acharam o seguinte. Todo teste novo desta tabela foi
++rodado também contra o código anterior, e falhou.
++
++| Onde | Problema | Correção | Teste |
++|---|---|---|---|
++| `big-wm-session.install` | `systemd-hwdb update` gravava `/etc/udev/hwdb.bin`, que passa a valer no lugar do `/usr/lib/udev/hwdb.bin` e esconde para sempre as atualizações do hwdb do sistema | `systemd-hwdb --usr update`, como o hook do systemd | sim |
++| `big-wm-app-key` | `native` no X11: o xdotool usa o XTEST com a janela em foco, o atalho do Window Maker pegava a tecla de novo e chamava o script sem fim | `big-wm-send-key`, por `XSendEvent` | sim, também num X de verdade |
++| `big-wm-keyboard undo` | Tirava atalhos iguais ao padrão que o usuário já tinha e punha os comandos de volume antigos mesmo onde não existiam | O `apply` anota o que pôs; o `undo` tira só isso | sim |
++| `big-wm-keyboard` | Um dicionário fechado na mesma linha da última entrada (`{"Logo+L" = LockScreen}`) fazia o script cair; um arquivo sem permissão de gravação também | Ordem estável das edições; o erro vira uma linha no diário | sim |
++| `big-wm-keyboard.sh` | O layout global era conferido só por layout e variante; o `setxkbmap` somava as opções às do servidor | Modelo e opções também; as do sistema no lugar | sim |
++| `big-wm-keyboard.sh` | Apagar o arquivo do Xorg não desfazia a Compose: a sessão a punha de novo | A sessão só põe as opções do Sun com o arquivo | sim |
++| `big-wm-app-key` | O leitor do `app-keys.conf` diferia do inih do wlmaker (`nome: valor`, linha recuada, `[seção] ; comentário`) | Mesmas regras; conferido com o inih compilado | sim |
++| `big-wm-media` | No X11, com o DDX da Intel (`HDMI1`) ou da AMD (`HDMI-A-0`), o brilho ia para outro monitor | O conector vem da EDID | sim |
++| `big-wm-media` | Um passo escrito enquanto a fila de brilho era levada podia se perder | Trava da fila | não |
++| `big-wm-lock` | Com a máquina carregada, a espera de 8 s pela outra chamada vencia e um segundo bloqueador abria | Espera até 30 s e, mesmo assim, só abre se nada estiver bloqueado | sim |
++| `wlmaker` | Atalhos da roda do mouse (como Ctrl+Alt+roda, zoom) valiam com a tela bloqueada | Nenhum atalho da roda no bloqueio | sim |
++| `wlmaker` | Com `bind_with_logo`, volume e brilho não valiam com a tela bloqueada | O Logo acrescentado não conta | sim |
++| `AcuteCedilla` | ´ num teclado ficava guardado enquanto se digitava no outro, e aparecia depois, fora de ordem | O acento guardado é do assento | sim |
++| `AcuteCedilla` | O aplicativo recebia a soltura do ´ e do c que nunca viu apertados | Não recebe | sim |
++| `AppKey` | Hyper, Meta e Level5 seguros iam junto com o atalho (Ctrl+Hyper+C) | Soltos pelo que fazem no mapa | sim |
++| `AppKey` | `all` não valia em `[default]` e `[desktop]` | Vale | sim |
++| `WindowRaiseLower` | A janela descia só se fosse a primeira da pilha inteira: com dois monitores, uma janela visível subia sem mudar nada | Como no Window Maker: desce se nada por cima a cobre | sim |
++| `app_keys` (teste) | O teste do Chromium falhava com `/tmp` sem execução | Usa o `TMPDIR` e pula esse caso se não puder executar | conferido num `/tmp` noexec |
++| `CommandKeys` | Depois do `xmodmap`, as teclas ficavam nos códigos antigos; com autorrepetição lenta (mais de 2 s) o modo Press rodava duas vezes; uma soltura perdida engolia o toque seguinte por 2 s | Os códigos seguem o `XkbMapNotify`; o limite vem da autorrepetição do servidor | teste isolado, fora do Window Maker |
++| `CommandKeys` | A mensagem do commit dizia que todos os códigos da tecla eram capturados | Até quatro, os da tecla sem Shift no primeiro grupo | não se aplica |
++| Documentação | Desfazer a Compose com uma `InputClass` em `/etc` não funciona (o Xorg lê o `/usr/share` depois); desfazer a lua falhava para quem instalou pelo `standalone/`; Props, Help e Copy prometiam mais do que fazem | Receitas e textos corrigidos | não se aplica |
++| CI | Um ShellCheck mais novo reprovava linhas antigas do big-wm, e o build dependia do `check`, então nunca rodava | Só reprovam avisos que o patch traz; os jobs são independentes; a suíte inteira do big-wm roda com o patch | no próprio CI |
++
++Depois das duas revisões, os testes do wlmaker (30 de 30) passaram com a
++árvore corrigida, sem nenhum aviso de compilação, e a `.SRCINFO` de cada
++pacote é a que o `makepkg` gera. O `tests/run.sh` inteiro passou (88
++verificações), sem ShellCheck, Xvfb e `/dev/uinput` nesta estação: as partes
++que dependem deles ficam para o CI. O `windowmaker` com o 0039 corrigido não
++pôde ser compilado aqui (falta o autoconf): os arquivos mudados passaram pelo
++compilador só na sintaxe, sem aviso novo, e a compilação com os testes fica
++para o CI.
 +
 +## Roteiro com o teclado
 +
@@ -979,15 +1069,17 @@ index 7d6f188..a9b9c9f 100644
  
 diff --git a/pkgbuild/big-wm-session.install b/pkgbuild/big-wm-session.install
 new file mode 100644
-index 0000000..4a297f4
+index 0000000..4e6af36
 --- /dev/null
 +++ b/pkgbuild/big-wm-session.install
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,30 @@
 +# shellcheck shell=bash
 +# A lua do Sun Type 6 USB (61-big-wm-sun-type6.hwdb): o hook do systemd
 +# recompila o hwdb só no fim da transação, e um teclado já conectado só muda
 +# ao ser relido. Com o Sun conectado, recompila aqui e relê só os eventos
-+# dele; nenhum outro dispositivo é tocado.
++# dele; nenhum outro dispositivo é tocado. O --usr grava o mesmo
++# /usr/lib/udev/hwdb.bin do hook: sem ele, um /etc/udev/hwdb.bin novo
++# esconderia para sempre as atualizações do hwdb do sistema.
 +_sun_type6() {
 +	local event found=()
 +	[ -x /usr/bin/udevadm ] || return 0
@@ -997,7 +1089,7 @@ index 0000000..4a297f4
 +			found+=("$event")
 +	done
 +	[ "${#found[@]}" -gt 0 ] || return 0
-+	systemd-hwdb update 2>/dev/null
++	systemd-hwdb --usr update 2>/dev/null
 +	for event in "${found[@]}"; do
 +		udevadm trigger --action=change "$event" 2>/dev/null
 +	done
@@ -3106,10 +3198,10 @@ index 75320a0..2add09a 100644
  msgstr "Notificações"
 diff --git a/session/bin/big-wm-app-key b/session/bin/big-wm-app-key
 new file mode 100755
-index 0000000..c8985ee
+index 0000000..2beedc2
 --- /dev/null
 +++ b/session/bin/big-wm-app-key
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,178 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
@@ -3130,25 +3222,39 @@ index 0000000..c8985ee
 +
 +sections=() names=() values=()
 +
++# Lê como o inih do wlmaker: comentário com ; ou # no começo, ou " ;" no
++# meio; "nome = valor" ou "nome: valor"; uma linha recuada depois de uma
++# entrada é outro valor do mesmo nome; "[seção] ; comentário" é seção.
 +load() {
-+	local line section=
++	local raw line section= prev= name
 +	[ -r "$1" ] || return 0
-+	while IFS= read -r line || [ -n "$line" ]; do
-+		line=${line#"${line%%[![:space:]]*}"}
++	while IFS= read -r raw || [ -n "$raw" ]; do
++		line=${raw#"${raw%%[![:space:]]*}"}
 +		line=${line%"${line##*[![:space:]]}"}
 +		case $line in
-+		'' | '#'* | ';'*) ;;
-+		'['*']') section=${line:1:-1} ;;
-+		*=*)
-+			sections+=("$section")
-+			names+=("${line%%[[:space:]=]*}")
-+			line=${line#*=}
-+			# Como no wlmaker (inih): "; " depois de um espaço é comentário.
-+			line=${line%%[[:space:]];*}
-+			line=${line%"${line##*[![:space:]]}"}
-+			values+=("${line#"${line%%[![:space:]]*}"}")
-+			;;
++		'' | '#'* | ';'*) continue ;;
 +		esac
++		if [ -n "$prev" ] && [[ $raw == [[:space:]]* ]]; then
++			name=$prev
++			line=${line%%[[:space:]];*}
++		elif [[ $line == '['* ]]; then
++			line=${line:1}
++			# Sem "]" antes de um comentário: linha inválida, ignorada.
++			[[ $line == *']'* && ${line%%]*} != *[[:space:]]';'* ]] || continue
++			section=${line%%]*} prev=
++			continue
++		else
++			line=${line%%[[:space:]];*}
++			[[ $line == *[=:]* ]] || continue
++			name=${line%%[=:]*}
++			name=${name%"${name##*[![:space:]]}"}
++			line=${line#*[=:]}
++			prev=$name
++		fi
++		line=${line%"${line##*[![:space:]]}"}
++		sections+=("$section")
++		names+=("$name")
++		values+=("${line#"${line%%[![:space:]]*}"}")
 +	done <"$1"
 +}
 +
@@ -3254,11 +3360,12 @@ index 0000000..c8985ee
 +case $REPLY in
 +none) ;;
 +native)
-+	# Para a janela, não pelo teclado: o Window Maker pegaria de novo. Sem
-+	# janela em foco não há a quem entregar.
++	# Para a janela, por XSendEvent: pelo teclado (o XTEST, que o xdotool
++	# usa com a janela em foco) o Window Maker pegaria a tecla e chamaria
++	# isto de novo, sem fim. Sem janela em foco não há a quem entregar.
 +	[ -n "${window:-}" ] || exit 0
 +	keysym "$key"
-+	exec xdotool key --window "$window" "$REPLY"
++	exec "${BIGWM_LIBDIR:-/usr/lib/big-wm}/big-wm-send-key" "$REPLY" "$window"
 +	;;
 +exec:*)
 +	REPLY=${REPLY#*:}
@@ -3334,10 +3441,10 @@ index c6cde18..fe610fe 100755
  case "${1:-}" in
 diff --git a/session/bin/big-wm-keyboard b/session/bin/big-wm-keyboard
 new file mode 100755
-index 0000000..c1497a0
+index 0000000..dc7c74a
 --- /dev/null
 +++ b/session/bin/big-wm-keyboard
-@@ -0,0 +1,518 @@
+@@ -0,0 +1,586 @@
 +#!/usr/bin/python3
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
@@ -3355,10 +3462,13 @@ index 0000000..c1497a0
 +# WindowMaker (CommandKeys) padrão do Big WindowMaker. Só entram teclas que
 +# o usuário não usa; as de volume e brilho só são trocadas se ainda forem as
 +# do padrão anterior. Cada arquivo mudado ganha antes uma cópia (*.bak-data).
++# O que o apply põe fica anotado (~/.config/big-wm/migrations/*.json): o undo
++# tira só isso, e só o que continua como foi posto.
 +
 +import contextlib
 +import fcntl
 +import gettext
++import json
 +import os
 +import re
 +import shutil
@@ -3527,8 +3637,11 @@ index 0000000..c1497a0
 +        self.edits.append((start, end, ""))
 +
 +    def result(self):
++        # Do fim para o começo; duas no mesmo lugar ficam na ordem em que
++        # foram pedidas (o ";" antes das linhas novas).
 +        text = self.text
-+        for start, end, new in sorted(self.edits, reverse=True):
++        order = sorted(range(len(self.edits)), key=lambda i: (*self.edits[i][:2], i), reverse=True)
++        for start, end, new in (self.edits[i] for i in order):
 +            text = text[:start] + new + text[end:]
 +        plist.parse_node(text, self.dialect, comments=self.dialect == "wlmaker")  # continua válido
 +        return text
@@ -3550,6 +3663,37 @@ index 0000000..c1497a0
 +
 +def keys_text(source, node, width):
 +    return [f"{width}{source.source(e.key)} = {source.source(e.value)};" for e in node.entries]
++
++
++# == O que o apply pôs =======================================================
++
++def same(a, b):
++    """Valores de plist iguais (o anotado passou por JSON)."""
++    def norm(v):
++        return json.loads(json.dumps(v, default=lambda b: b.hex()))
++    return norm(a) == norm(b)
++
++
++def record_path(session):
++    return os.path.join(MARKS, f"special-keys-{session}.json")
++
++
++def load_record(session):
++    try:
++        data = json.loads(read(record_path(session)) or "{}")
++    except ValueError:
++        return {}
++    return data if isinstance(data, dict) else {}
++
++
++def save_record(session, data):
++    os.makedirs(MARKS, exist_ok=True)
++    write(record_path(session), json.dumps(data, ensure_ascii=False, indent=1) + "\n", backup=False)
++
++
++def drop_record(session):
++    with contextlib.suppress(OSError):
++        os.unlink(record_path(session))
 +
 +
 +# == wlmaker =================================================================
@@ -3595,54 +3739,75 @@ index 0000000..c1497a0
 +    if doc is None or template is None:
 +        return False
 +    bindings, keyboard = child(doc.root, "KeyBindings"), child(doc.root, "Keyboard")
++    record = load_record("wayland")
++    added, replaced = record.setdefault("added", {}), record.setdefault("replaced", {})
 +    if bindings is not None and bindings.kind == "dict":
 +        mine, new = entries(bindings), []
 +        for key, entry in wanted.items():
 +            value = template.source(entry.value)
 +            if key not in mine:
 +                new.append(f"        {template.source(entry.key)} = {value};")
++                added[key] = plist.to_py(entry.value)
 +            elif plist.to_py(mine[key].value) == old_value(key):
 +                doc.replace(mine[key].value, value)
++                replaced[key] = plist.to_py(entry.value)
 +        if new:
 +            doc.append(bindings, [f"        {COMMENT}", *new])
 +    if keyboard is not None and keyboard.kind == "dict":
 +        new = []
 +        if child(keyboard, "Devices") is None:
 +            new += [f"        {COMMENT}", f"        Devices = {template.source(devices)};"]
++            record["devices"] = plist.to_py(devices)
 +        if child(keyboard, "AcuteCedilla") is None and portuguese():
 +            new += ["        // Agudo e c fazem ç nos programas do Chromium, que ignoram o ~/.XCompose.",
 +                    "        AcuteCedilla = Chromium;"]
++            record["acute"] = "Chromium"
 +        if new:
 +            doc.append(keyboard, new)
 +    if not doc.edits:
 +        return False
 +    write(WLMAKER, doc.result())
++    save_record("wayland", record)
 +    log(f"teclas especiais do teclado em {WLMAKER}")
 +    return True
 +
 +
-+def undo_wlmaker():
++def undo_wlmaker(everything=False):
++    """Tira o que o apply anotou, se continua como foi posto. everything:
++    também o que for igual ao padrão sem anotação (um wlmaker sem AppKey não
++    abriria a sessão)."""
 +    doc = open_plist(WLMAKER, "wlmaker")
 +    template, devices, wanted = wlmaker_template()
 +    if doc is None or template is None:
 +        return False
++    record = load_record("wayland")
++    added, replaced = record.get("added", {}), record.get("replaced", {})
++    if everything:
++        for key, entry in wanted.items():
++            if key not in added and key not in replaced:
++                (replaced if old_value(key) else added)[key] = plist.to_py(entry.value)
++        record.setdefault("devices", plist.to_py(devices))
++        record.setdefault("acute", "Chromium")
 +    bindings, keyboard = child(doc.root, "KeyBindings"), child(doc.root, "Keyboard")
 +    for key, entry in entries(bindings).items():
-+        if key not in wanted or plist.to_py(entry.value) != plist.to_py(wanted[key].value):
-+            continue
-+        old = old_value(key)
-+        if old:
++        value = plist.to_py(entry.value)
++        if key in replaced and same(value, replaced[key]) and old_value(key):
++            old = old_value(key)
 +            doc.replace(entry.value, f'({old[0]}, "{old[1]}")')
-+        else:
++        elif key in added and same(value, added[key]):
 +            doc.delete(entry)
 +    for entry in keyboard.entries if keyboard is not None and keyboard.kind == "dict" else ():
-+        if entry.key.value == "Devices" and plist.to_py(entry.value) == plist.to_py(devices) or \
-+                entry.key.value == "AcuteCedilla" and plist.to_py(entry.value) == "Chromium":
++        if entry.key.value == "Devices" and "devices" in record and \
++                same(plist.to_py(entry.value), record["devices"]) or \
++                entry.key.value == "AcuteCedilla" and "acute" in record and \
++                same(plist.to_py(entry.value), record["acute"]):
 +            doc.delete(entry)
 +    if not doc.edits:
++        drop_record("wayland")
 +        return False
 +    text = re.sub(rf"^[ \t]*(?:{re.escape(COMMENT)}|// Agudo e c fazem ç .*)\n", "", doc.result(), flags=re.M)
 +    write(WLMAKER, text)
++    drop_record("wayland")
 +    log(f"teclas especiais retiradas de {WLMAKER}")
 +    return True
 +
@@ -3668,40 +3833,45 @@ index 0000000..c1497a0
 +            re.search(rf'(?i)=\s*"?{key}"?\s*;', doc.text)
 +
 +    current = child(doc.root, "CommandKeys")
-+    mine = entries(current)
-+    new = [f"    {template.source(e.key)} = {template.source(e.value)};" for k, e in entries(wanted).items()
-+           if k not in mine and not used(e.key.value)]
-+    if not new:
++    if current is not None and current.kind != "dict":
 +        return False
++    mine = entries(current)
++    put = {k: e for k, e in entries(wanted).items() if k not in mine and not used(e.key.value)}
++    if not put:
++        return False
++    new = [f"    {template.source(e.key)} = {template.source(e.value)};" for e in put.values()]
 +    if current is None:
 +        doc.append(doc.root, ["  CommandKeys = {", *new, "  };"])
-+    elif current.kind == "dict":
-+        doc.append(current, new)
 +    else:
-+        return False
++        doc.append(current, new)
 +    write(WMAKER, doc.result())
++    record = load_record("x11")
++    record.setdefault("added", {}).update({k: plist.to_py(e.value) for k, e in put.items()})
++    save_record("x11", record)
 +    log(f"teclas especiais do teclado em {WMAKER}")
 +    return True
 +
 +
 +def undo_wmaker():
 +    doc = open_plist(WMAKER, "wings")
-+    _template, wanted = wmaker_template()
-+    if doc is None or wanted is None:
++    ours = load_record("x11").get("added", {})
++    if doc is None:
 +        return False
-+    ours = {k: plist.to_py(e.value) for k, e in entries(wanted).items()}
 +    for parent in doc.root.entries:
 +        if parent.key.value != "CommandKeys" or parent.value.kind != "dict":
 +            continue
-+        remove = [e for e in parent.value.entries if ours.get(canon(e.key.value)) == plist.to_py(e.value)]
++        remove = [e for e in parent.value.entries
++                  if canon(e.key.value) in ours and same(plist.to_py(e.value), ours[canon(e.key.value)])]
 +        if len(remove) == len(parent.value.entries):
 +            doc.delete(parent)
 +        else:
 +            for e in remove:
 +                doc.delete(e)
 +    if not doc.edits:
++        drop_record("x11")
 +        return False
 +    write(WMAKER, doc.result())
++    drop_record("x11")
 +    log(f"teclas especiais retiradas de {WMAKER}")
 +    return True
 +
@@ -3756,7 +3926,7 @@ index 0000000..c1497a0
 +    elif not wlmaker_supports():
 +        # Só as ações que este wlmaker não conhece fariam a sessão não abrir.
 +        # Sem a marca, o perfil volta sozinho com um wlmaker que as tenha.
-+        if "AppKey" in (read(WLMAKER) or "") and undo_wlmaker():
++        if "AppKey" in (read(WLMAKER) or "") and undo_wlmaker(everything=True):
 +            with contextlib.suppress(OSError):
 +                os.unlink(mark("wayland"))
 +    elif os.path.exists(WLMAKER) and (force or not os.path.exists(mark("wayland"))):
@@ -3838,12 +4008,17 @@ index 0000000..c1497a0
 +
 +
 +def main(args):
-+    if args in (["migrate", "x11"], ["migrate", "wayland"]):
-+        with lock():
-+            migrate(args[1])
-+    elif args in (["apply"], ["undo"]):
-+        with lock():
-+            apply() if args == ["apply"] else undo()
++    if args in (["migrate", "x11"], ["migrate", "wayland"], ["apply"], ["undo"]):
++        # Um arquivo que não dá para ler ou gravar não para o login.
++        try:
++            with lock():
++                if args[0] == "migrate":
++                    migrate(args[1])
++                else:
++                    apply() if args == ["apply"] else undo()
++        except (OSError, plist.PlistError) as e:
++            log(f"nada mais foi mudado: {e}")
++            return 1
 +    elif args == ["reload"]:
 +        reload()
 +    elif args in ([], ["status"]):
@@ -3857,10 +4032,10 @@ index 0000000..c1497a0
 +if __name__ == "__main__":
 +    sys.exit(main(sys.argv[1:]))
 diff --git a/session/bin/big-wm-lock b/session/bin/big-wm-lock
-index 8264c0b..edb87c0 100755
+index 8264c0b..6371684 100755
 --- a/session/bin/big-wm-lock
 +++ b/session/bin/big-wm-lock
-@@ -91,15 +91,37 @@ fi
+@@ -91,15 +91,41 @@ fi
  # tempo). Vale a tela desta sessão: um bloqueio de outra sessão do mesmo
  # usuário (X11 num terminal, Wayland noutro) não conta.
  already_locked() {
@@ -3888,8 +4063,12 @@ index 8264c0b..edb87c0 100755
 +# bloqueio precisa de um número, senão o bash nem os executa.
 +if [ -n "${XDG_RUNTIME_DIR:-}" ] && { exec {turn}>"$XDG_RUNTIME_DIR/big-wm-lock.turn"; } 2>/dev/null; then
 +	if ! flock -n "$turn"; then
-+		flock -w 8 "$turn"
-+		sleep 0.2 # o programa de bloqueio da primeira chamada aparece
++		# A primeira chamada segura a vez até a tela bloquear (o gtklock
++		# espera até 5 s); com a máquina carregada leva mais. Se nem assim
++		# ela terminar, esta só segue se não houver bloqueio nenhum.
++		if flock -w 30 "$turn"; then
++			sleep 0.2 # o programa de bloqueio da primeira chamada aparece
++		fi
 +		already_locked && exit 0
 +	fi
 +else
@@ -3900,7 +4079,7 @@ index 8264c0b..edb87c0 100755
  color=000000
  lockdir=
  image=
-@@ -111,6 +133,16 @@ cleanup() {
+@@ -111,6 +137,16 @@ cleanup() {
  	[ -n "$lockdir" ] && rm -f -- "$lockdir/background.png" "$lockdir/layout.ui" "$lockdir/locked"
  }
  
@@ -3917,7 +4096,7 @@ index 8264c0b..edb87c0 100755
  lockscreen=$(command -v big-wm-lockscreen)
  helpers=/usr/lib/xsecurelock
  datadir=${BIG_WM_DATADIR:-/usr/share/big-wm}
-@@ -207,7 +239,7 @@ if [ "$wayland" = 1 ]; then
+@@ -207,7 +243,7 @@ if [ "$wayland" = 1 ]; then
  		lock_opt ShowClock && args+=(--time-format "%H:%M") || args+=(--time-format "")
  		lock_opt ShowDate && args+=(--date-format "%a, %x") || args+=(--date-format "")
  		rm -f -- "$lockdir/locked"
@@ -3926,7 +4105,7 @@ index 8264c0b..edb87c0 100755
  		pid=$!
  		# Volta só com a tela bloqueada (o swayidle -w espera por isso
  		# antes de deixar suspender).
-@@ -229,9 +261,10 @@ if [ "$wayland" = 1 ]; then
+@@ -229,9 +265,10 @@ if [ "$wayland" = 1 ]; then
  	fi
  	# -f: volta assim que a tela está bloqueada (o swayidle -w espera por isso).
  	# O swaylock lê a imagem antes de bloquear: o arquivo já pode sair.
@@ -3938,7 +4117,7 @@ index 8264c0b..edb87c0 100755
  	exit "$status"
  fi
  
-@@ -243,6 +276,15 @@ if command -v xsecurelock >/dev/null && [ -x "$helpers/auth_big_wm" ] && [ -x "$
+@@ -243,6 +280,15 @@ if command -v xsecurelock >/dev/null && [ -x "$helpers/auth_big_wm" ] && [ -x "$
  	# assim que bloqueia. O módulo de autenticação vai com o caminho
  	# completo: só o nome não passa na conferência do xsecurelock, que
  	# então usaria o auth_x11 dele.
@@ -3954,7 +4133,7 @@ index 8264c0b..edb87c0 100755
  	BIG_WM_LOCK_BACKGROUND=$image \
  		XSECURELOCK_AUTH=$helpers/auth_big_wm XSECURELOCK_SAVER=saver_big_wm \
  		XSECURELOCK_DISCARD_FIRST_KEYPRESS=0 XSECURELOCK_AUTH_TIMEOUT=60 \
-@@ -251,6 +293,7 @@ if command -v xsecurelock >/dev/null && [ -x "$helpers/auth_big_wm" ] && [ -x "$
+@@ -251,6 +297,7 @@ if command -v xsecurelock >/dev/null && [ -x "$helpers/auth_big_wm" ] && [ -x "$
  		xsecurelock
  	status=$?
  	cleanup
@@ -3962,7 +4141,7 @@ index 8264c0b..edb87c0 100755
  	exit "$status"
  fi
  
-@@ -260,6 +303,7 @@ if make_background; then
+@@ -260,6 +307,7 @@ if make_background; then
  	args+=(-i "$image")
  fi
  
@@ -3970,7 +4149,7 @@ index 8264c0b..edb87c0 100755
  if [[ -e /dev/fd/${XSS_SLEEP_LOCK_FD:--1} ]]; then
  	# O i3lock não pode herdar a trava de suspensão: ao fechar a nossa
  	# (a única cópia), o logind sabe que já pode suspender.
-@@ -270,8 +314,10 @@ if [[ -e /dev/fd/${XSS_SLEEP_LOCK_FD:--1} ]]; then
+@@ -270,8 +318,10 @@ if [[ -e /dev/fd/${XSS_SLEEP_LOCK_FD:--1} ]]; then
  	mapfile -t pids < <(pgrep -u "$EUID" -x i3lock)
  	[ "${#pids[@]}" -gt 0 ] && waitpid -e "${pids[@]}"
  else
@@ -3985,10 +4164,10 @@ index 8264c0b..edb87c0 100755
  cleanup
 diff --git a/session/bin/big-wm-media b/session/bin/big-wm-media
 new file mode 100755
-index 0000000..955df40
+index 0000000..55560c5
 --- /dev/null
 +++ b/session/bin/big-wm-media
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,307 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
@@ -4138,7 +4317,8 @@ index 0000000..955df40
 +		done < <(xrandr --listactivemonitors 2>/dev/null |
 +			sed -n 's/^ *\([0-9]*\): .* \([0-9]*\)\/[0-9]*x\([0-9]*\)\/[0-9]*+\([0-9]*\)+\([0-9]*\)  *\(.*\)$/\1 \6 \2 \3 \4 \5/p')
 +	fi
-+	# O nome do Xorg pode não ser o do kernel (HDMI-1 e HDMI-A-1).
++	# O nome do Xorg pode não ser o do kernel (HDMI-1 e HDMI-A-1; o DDX da
++	# Intel diz HDMI1, o da AMD HDMI-A-0): então pela EDID do monitor.
 +	local output
 +	for output in "${outputs[@]}"; do
 +		if [ "$output" = "$line" ] || [ "${output/HDMI-A/HDMI}" = "$line" ]; then
@@ -4146,7 +4326,31 @@ index 0000000..955df40
 +			return
 +		fi
 +	done
++	if [ -n "$line" ] && [ "${XDG_SESSION_TYPE:-}" != wayland ] && output=$(x11_connector "$line"); then
++		echo "$output"
++		return
++	fi
 +	echo "${outputs[0]}"
++}
++
++# Conector do kernel da saída $1 do Xorg, pela EDID que os dois mostram.
++x11_connector() {
++	local edid dir name
++	edid=$(xrandr --prop 2>/dev/null | awk -v o="$1" '
++		$1 == o && $2 ~ /connected$/ { here = 1; next }
++		here && /^[^ \t]/ { exit }
++		here && /^[ \t]+EDID:/ { edid = 1; next }
++		edid && /^[ \t]+[0-9a-f]+$/ { gsub(/[ \t]/, ""); printf "%s", $0; next }
++		edid { exit }')
++	[ -n "$edid" ] || return 1
++	for dir in "$drm"/card*-*; do
++		[ "$(cat "$dir/status" 2>/dev/null)" = connected ] || continue
++		[ "$(od -An -v -tx1 "$dir/edid" 2>/dev/null | tr -d ' \n')" = "$edid" ] || continue
++		name=${dir##*/}
++		echo "${name#card*-}"
++		return 0
++	done
++	return 1
 +}
 +
 +# Barramento i2c do conector: o "ddc" do kernel ou o i2c-N dentro dele.
@@ -4161,10 +4365,17 @@ index 0000000..955df40
 +	done
 +}
 +
-+# Soma da fila de passos (+1/-1 por linha), esvaziando-a.
++# Soma da fila de passos (+1/-1 por linha), esvaziando-a. A fila só muda
++# com brightness.queue.lock: um passo escrito enquanto ela é levada não se
++# perde no arquivo já lido.
 +take_steps() {
-+	local n sum=0
-+	mv "$state/brightness.queue" "$state/brightness.taken" 2>/dev/null || return 1
++	local n sum=0 q
++	exec {q}>"$state/brightness.queue.lock"
++	flock "$q"
++	mv "$state/brightness.queue" "$state/brightness.taken" 2>/dev/null
++	n=$?
++	exec {q}>&-
++	[ "$n" = 0 ] || return 1
 +	while read -r n; do sum=$((sum + n)); done <"$state/brightness.taken"
 +	REPLY=$sum
 +}
@@ -4236,7 +4447,10 @@ index 0000000..955df40
 +brightness() {
 +	local output steps
 +	[ "$1" = up ] && steps=+1 || steps=-1
-+	echo "$steps" >>"$state/brightness.queue"
++	{
++		flock 9
++		echo "$steps" >>"$state/brightness.queue"
++	} 9>"$state/brightness.queue.lock"
 +	exec {lock}>"$state/brightness.lock"
 +	# Quem já está ajustando leva este passo; se ele acabou de sair, é aqui.
 +	while [ -s "$state/brightness.queue" ] && flock -n "$lock"; do
@@ -4314,37 +4528,176 @@ index 88d7d0f..719faae 100755
  # Aparência do xterm (terminal de reserva) e, por cima, os recursos do
  # usuário (~/.Xresources), que valem mais.
 diff --git a/session/lib/big-wm-keyboard.sh b/session/lib/big-wm-keyboard.sh
-index 4e37a55..cb9e901 100644
+index 4e37a55..e9cb08d 100644
 --- a/session/lib/big-wm-keyboard.sh
 +++ b/session/lib/big-wm-keyboard.sh
-@@ -39,3 +39,27 @@ big_wm_keyboard() {
+@@ -39,3 +39,37 @@ big_wm_keyboard() {
  	XKB_LAYOUT=${XKB_LAYOUT:-us}
  	XKB_MODEL=${XKB_MODEL:-pc105}
  }
 +
-+# Sessão X11: aplica o layout do sistema, se o servidor ainda não está com
-+# ele. O setxkbmap vale para todos os teclados e apagaria as opções que o
-+# Xorg deu a um só (61-big-wm-sun-type6.conf), como as do localectl também as
-+# cobrem: nos dois casos o Sun Type 6 USB (0430:0005) as recebe de novo, com
-+# o xinput instalado.
++# Sessão X11: aplica o layout do sistema (layout, modelo, variante e opções),
++# se o servidor ainda não está com ele. O setxkbmap vale para todos os
++# teclados e apagaria as opções que o Xorg deu a um só
++# (61-big-wm-sun-type6.conf); e as do Xorg tiram desse teclado as do
++# localectl. Nos dois casos o Sun Type 6 USB (0430:0005) recebe de novo as
++# do sistema mais as dele, com o xinput instalado, enquanto o arquivo do Xorg
++# existir (apagá-lo desfaz as duas coisas).
++_big_wm_xkb_options() { # "a,b" -> lista ordenada, sem repetidas
++	tr ', ' '\n\n' <<<"$1" | sed '/^$/d' | sort -u | paste -sd,
++}
 +big_wm_keyboard_x11() {
 +	local now id
 +	big_wm_keyboard
 +	now=$(setxkbmap -query 2>/dev/null)
 +	if [ "$(sed -n 's/^layout: *//p' <<<"$now")" = "$XKB_LAYOUT" ] &&
-+		[ "$(sed -n 's/^variant: *//p' <<<"$now")" = "$XKB_VARIANT" ]; then
++		[ "$(sed -n 's/^variant: *//p' <<<"$now")" = "$XKB_VARIANT" ] &&
++		[ "$(sed -n 's/^model: *//p' <<<"$now")" = "$XKB_MODEL" ] &&
++		[ "$(_big_wm_xkb_options "$(sed -n 's/^options: *//p' <<<"$now")")" = "$(_big_wm_xkb_options "$XKB_OPTIONS")" ]; then
 +		[ -n "$XKB_OPTIONS" ] || return 0
 +	else
-+		setxkbmap -layout "$XKB_LAYOUT" -model "$XKB_MODEL" ${XKB_VARIANT:+-variant "$XKB_VARIANT"} \
++		# -option "": as do sistema no lugar das que o servidor tem.
++		setxkbmap -option "" -layout "$XKB_LAYOUT" -model "$XKB_MODEL" ${XKB_VARIANT:+-variant "$XKB_VARIANT"} \
 +			${XKB_OPTIONS:+-option "$XKB_OPTIONS"} 2>/dev/null
 +	fi
 +	command -v xinput >/dev/null || return 0
++	[ -e "${BIGWM_XORG_SUN:-/usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf}" ] ||
++		[ -e /etc/X11/xorg.conf.d/61-big-wm-sun-type6.conf ] || return 0
 +	for id in $(xinput list --id-only 2>/dev/null | tr -dc '0-9\n'); do
 +		xinput list-props "$id" 2>/dev/null | grep -q 'Device Product ID.*:[[:space:]]*1072, 5$' || continue
 +		setxkbmap -device "$id" -option compose:menu -option eurosign:4 2>/dev/null
 +	done
 +	return 0
 +}
+diff --git a/session/lib/big-wm-send-key b/session/lib/big-wm-send-key
+new file mode 100755
+index 0000000..6fa0348
+--- /dev/null
++++ b/session/lib/big-wm-send-key
+@@ -0,0 +1,123 @@
++#!/usr/bin/python3 -Is
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# Entrega uma tecla à janela com o foco do X11 por XSendEvent, sem passar
++# pelo teclado (big-wm-app-key, "native"). O xdotool usa o XTEST quando a
++# janela é a do foco, e o XTEST passa pelos atalhos do Window Maker: a
++# CommandKey pegaria a tecla de novo, sem fim.
++#
++#   big-wm-send-key KEYSYM [JANELA]       JANELA: a usar quando não há foco
++#   big-wm-send-key --to JANELA KEYSYM    só para JANELA (testes)
++#
++# Saída 0: entregue; 1: sem display, sem a tecla no mapa ou sem janela.
++
++import ctypes
++import ctypes.util
++import sys
++
++KEY_PRESS, KEY_RELEASE = 2, 3
++KEY_PRESS_MASK, KEY_RELEASE_MASK = 1, 2
++
++
++class XKeyEvent(ctypes.Structure):
++    _fields_ = [
++        ("type", ctypes.c_int),
++        ("serial", ctypes.c_ulong),
++        ("send_event", ctypes.c_int),
++        ("display", ctypes.c_void_p),
++        ("window", ctypes.c_ulong),
++        ("root", ctypes.c_ulong),
++        ("subwindow", ctypes.c_ulong),
++        ("time", ctypes.c_ulong),
++        ("x", ctypes.c_int),
++        ("y", ctypes.c_int),
++        ("x_root", ctypes.c_int),
++        ("y_root", ctypes.c_int),
++        ("state", ctypes.c_uint),
++        ("keycode", ctypes.c_uint),
++        ("same_screen", ctypes.c_int),
++    ]
++
++
++class XEvent(ctypes.Union):
++    _fields_ = [("xkey", XKeyEvent), ("pad", ctypes.c_long * 24)]
++
++
++def main(argv):
++    args = argv[1:]
++    forced = len(args) == 3 and args[0] == "--to"
++    if forced:
++        args = [args[2], args[1]]
++    if len(args) not in (1, 2) or args[0].startswith("-"):
++        print("uso: big-wm-send-key KEYSYM [JANELA] | --to JANELA KEYSYM", file=sys.stderr)
++        return 2
++    try:
++        given = int(args[1], 0) if len(args) == 2 else 0
++    except ValueError:
++        print(f"big-wm-send-key: janela inválida: {args[1]}", file=sys.stderr)
++        return 2
++    name = ctypes.util.find_library("X11")
++    if not name:
++        return 1
++    x = ctypes.CDLL(name)
++    x.XOpenDisplay.restype = ctypes.c_void_p
++    x.XOpenDisplay.argtypes = [ctypes.c_char_p]
++    x.XStringToKeysym.restype = ctypes.c_ulong
++    x.XStringToKeysym.argtypes = [ctypes.c_char_p]
++    x.XKeysymToKeycode.restype = ctypes.c_ubyte
++    x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
++    x.XDefaultRootWindow.restype = ctypes.c_ulong
++    x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
++    x.XGetInputFocus.argtypes = [
++        ctypes.c_void_p,
++        ctypes.POINTER(ctypes.c_ulong),
++        ctypes.POINTER(ctypes.c_int),
++    ]
++    x.XSendEvent.argtypes = [
++        ctypes.c_void_p,
++        ctypes.c_ulong,
++        ctypes.c_int,
++        ctypes.c_long,
++        ctypes.POINTER(XEvent),
++    ]
++    x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
++    x.XCloseDisplay.argtypes = [ctypes.c_void_p]
++
++    dpy = x.XOpenDisplay(None)
++    if not dpy:
++        return 1
++    try:
++        keysym = x.XStringToKeysym(args[0].encode())
++        keycode = x.XKeysymToKeycode(dpy, keysym) if keysym else 0
++        if not keycode:
++            print(f"big-wm-send-key: {args[0]} não está no mapa do teclado", file=sys.stderr)
++            return 1
++        # A tecla vai aonde iria uma de verdade: à janela do foco (que pode
++        # ser uma filha da janela ativa). PointerRoot (1) e None (0) não são
++        # janelas.
++        focus, revert = ctypes.c_ulong(0), ctypes.c_int(0)
++        if not forced:
++            x.XGetInputFocus(dpy, ctypes.byref(focus), ctypes.byref(revert))
++        window = focus.value if focus.value > 1 else given
++        if not window:
++            return 1
++        ev = XEvent()
++        key = ev.xkey
++        key.display = dpy
++        key.window = window
++        key.root = x.XDefaultRootWindow(dpy)
++        key.x = key.y = key.x_root = key.y_root = 1
++        key.keycode = keycode
++        key.same_screen = 1
++        for kind, mask in ((KEY_PRESS, KEY_PRESS_MASK), (KEY_RELEASE, KEY_RELEASE_MASK)):
++            key.type = kind
++            if not x.XSendEvent(dpy, window, 1, mask, ctypes.byref(ev)):
++                return 1
++        x.XSync(dpy, 0)
++        return 0
++    finally:
++        x.XCloseDisplay(dpy)
++
++
++if __name__ == "__main__":
++    sys.exit(main(sys.argv))
 diff --git a/tests/integration/idle.sh b/tests/integration/idle.sh
 index 1b7a5ef..d0d3aad 100755
 --- a/tests/integration/idle.sh
@@ -4374,7 +4727,7 @@ index 1b7a5ef..d0d3aad 100755
  
  [ "$ran" = 1 ] || { echo "idle: sem Xvfb e sem wlmaker, pulado" >&2; exit 77; }
 diff --git a/tests/run.sh b/tests/run.sh
-index 7c497f1..1984dd0 100755
+index 7c497f1..c0f8584 100755
 --- a/tests/run.sh
 +++ b/tests/run.sh
 @@ -48,7 +48,7 @@ if command -v shellcheck >/dev/null; then
@@ -4386,6 +4739,15 @@ index 7c497f1..1984dd0 100755
  		pass shellcheck
  	else
  		fail shellcheck
+@@ -61,7 +61,7 @@ for f in "${shell_bins[@]}"; do
+ done
+ 
+ # 1b. Scripts de Python.
+-for f in "${python_bins[@]}" session/lib/big-wm-plist session/lib/big-wm-wmstyle session/lib/big-wm-dockapps-autolaunch session/lib/big-wm-dock-audio session/lib/big-wm-dock-controller session/lib/big-wm-dock-clock session/lib/big-wm-dock-commands session/lib/big-wm-clip-add session/lib/big-wm-menu-migrate \
++for f in "${python_bins[@]}" session/lib/big-wm-plist session/lib/big-wm-wmstyle session/lib/big-wm-dockapps-autolaunch session/lib/big-wm-dock-audio session/lib/big-wm-dock-controller session/lib/big-wm-dock-clock session/lib/big-wm-dock-commands session/lib/big-wm-clip-add session/lib/big-wm-send-key session/lib/big-wm-menu-migrate \
+ 	tests/integration/*.py tests/perf/*.py tests/apps.py; do
+ 	python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$f" ||
+ 		fail "sintaxe: $f"
 @@ -108,7 +108,7 @@ if make -s install DESTDIR="$destdir" >/dev/null; then
  	# catálogos deste checkout.
  	export BIGWM_LOCALEDIR=$destdir/usr/share/locale
@@ -4395,6 +4757,15 @@ index 7c497f1..1984dd0 100755
  	while IFS= read -r path; do
  		rel=${path#"$destdir"}
  		[[ $rel =~ $allowed ]] || fail "arquivo instalado fora dos caminhos permitidos: $rel"
+@@ -209,7 +209,7 @@ sys.stdout.buffer.write(bytes(e))' "$2" >"$d/edid"
+ 	fi
+ }
+ grreset() { # novo sistema falso; $1 = uefi|bios
+-	rm -rf "$gr/sys" "$gr/raiz"
++	rm -rf "${gr:?}/sys" "$gr/raiz"
+ 	mkdir -p "$gr/sys/class/drm" "$gr/raiz/etc/default/grub.d" "$gr/raiz/boot/grub"
+ 	[ "$1" = uefi ] && mkdir -p "$gr/sys/firmware/efi"
+ 	printf 'GRUB_TIMEOUT=5\n# comentário do usuário\n' >"$gr/raiz/etc/default/grub"
 @@ -408,7 +408,7 @@ if run_firstrun pt_BR.UTF-8 x11 && run_firstrun pt_BR.UTF-8 wayland; then
  		grep -qx 'theme=QTStepOpenStep' "$nolang/.config/Kvantum/kvantum.kvconfig" ||
  		fail "firstrun sem LANG: sem o menu em inglês ou parou antes do Kvantum"
@@ -4442,10 +4813,10 @@ index 7c497f1..1984dd0 100755
  	log() { :; }
 diff --git a/tests/sun-type6/lock.sh b/tests/sun-type6/lock.sh
 new file mode 100755
-index 0000000..88103a3
+index 0000000..9bc1126
 --- /dev/null
 +++ b/tests/sun-type6/lock.sh
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,89 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
@@ -4513,7 +4884,8 @@ index 0000000..88103a3
 +session/bin/big-wm-lock
 +check "já bloqueada: nada novo" "$(count)" 1
 +
-+kill "$(grep -vx "$other" "$tmp/pids")"
++# Um PID por linha: mais de um, se o teste anterior falhou.
++grep -vx "$other" "$tmp/pids" | xargs -r kill
 +sleep 0.4
 +session/bin/big-wm-lock
 +check "bloqueio que caiu é refeito" "$(count)" 2
@@ -4536,10 +4908,10 @@ index 0000000..88103a3
 +exit "$status"
 diff --git a/tests/sun-type6/media.sh b/tests/sun-type6/media.sh
 new file mode 100755
-index 0000000..068b800
+index 0000000..961f30d
 --- /dev/null
 +++ b/tests/sun-type6/media.sh
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,157 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
@@ -4556,7 +4928,7 @@ index 0000000..068b800
 +export XDG_RUNTIME_DIR=$tmp/run T=$tmp BIGWM_DRM_DIR=$tmp/drm LC_ALL=C.UTF-8 BIGWM_LOCALEDIR=$tmp
 +unset WAYLAND_DISPLAY DISPLAY
 +# PATH só com o que o teste precisa: o áudio de verdade fica fora do alcance.
-+for c in bash cat mv mkdir rm sed grep flock timeout sleep readlink wc tail gettext python3 sort; do
++for c in bash cat mv mkdir rm sed grep flock timeout sleep readlink wc tail gettext python3 sort awk od tr; do
 +	ln -s "$(command -v "$c")" "$tmp/bin/$c"
 +done
 +stub() { printf '#!/bin/bash\n%s\n' "$2" >"$tmp/bin/$1" && chmod +x "$tmp/bin/$1"; }
@@ -4666,6 +5038,22 @@ index 0000000..068b800
 +stub xdotool 'printf "WINDOW=1\nX=10\nY=100\nWIDTH=200\nHEIGHT=200\nSCREEN=0\n"'
 +XDG_SESSION_TYPE=x11 run brightness up
 +check "X11: o outro monitor" "$(last bus)" 4
++# Nomes do DDX da Intel (HDMI1) e da AMD (HDMI-A-0): pela EDID. Um terceiro
++# monitor (DP-1, o primeiro da lista) mostra que não é por acaso.
++mkdir -p "$tmp/drm/card0-DP-1"; echo connected >"$tmp/drm/card0-DP-1/status"
++printf '\0\377\377\377\377\377\377\0AB' >"$tmp/drm/card0-VGA-1/edid"
++printf '\0\377\377\377\377\377\377\0CD' >"$tmp/drm/card0-HDMI-A-1/edid"
++stub xdotool 'printf "WINDOW=1\nX=1300\nY=100\nWIDTH=200\nHEIGHT=200\nSCREEN=0\n"'
++stub xrandr 'case "$1" in
++--listactivemonitors) printf "Monitors: 2\n 0: +*VGA1 1280/376x1024/301+0+0  VGA1\n 1: +HDMI-A-0 1920/500x1080/300+1280+0  HDMI-A-0\n" ;;
++--prop) printf "Screen 0: minimum 8 x 8\nVGA1 connected primary 1280x1024+0+0\n\tEDID: \n\t\t00ffffffffffff004142\n\tBorder: 0\nHDMI-A-0 connected 1920x1080+1280+0\n\tEDID: \n\t\t00ffffffffffff00\n\t\t4344\n\tscaling mode: None\n" ;;
++esac'
++: >"$tmp/bus"; XDG_SESSION_TYPE=x11 run brightness up
++check "X11, nome da AMD: pela EDID" "$(last bus)" 9
++stub xdotool 'printf "WINDOW=1\nX=10\nY=100\nWIDTH=200\nHEIGHT=200\nSCREEN=0\n"'
++: >"$tmp/bus"; XDG_SESSION_TYPE=x11 run brightness up
++check "X11, nome da Intel: pela EDID" "$(last bus)" 4
++rm -r "$tmp/drm/card0-DP-1"
 +echo disconnected >"$tmp/drm/card0-HDMI-A-1/status"
 +
 +# Painel do notebook.
@@ -4683,10 +5071,10 @@ index 0000000..068b800
 +exit "$status"
 diff --git a/tests/sun-type6/profile.sh b/tests/sun-type6/profile.sh
 new file mode 100755
-index 0000000..261433e
+index 0000000..d9b3c2e
 --- /dev/null
 +++ b/tests/sun-type6/profile.sh
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,309 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
@@ -4828,6 +5216,45 @@ index 0000000..261433e
 +profile f; rm "$cfg"; kb migrate wayland
 +check "sem Config.plist: não cria" "$(test -e "$cfg" && echo sim)" ""
 +
++# O undo tira só o que o apply pôs: o que já era igual ao padrão fica, e o
++# volume que o apply acrescentou sai sem trazer o do padrão anterior.
++profile g
++cat >"$cfg" <<'P'
++{
++    Keyboard = { };
++    KeyBindings = {
++        "XF86Copy" = (AppKey, Copy);
++        "XF86ScreenSaver" = LockScreen;
++    };
++}
++P
++printf '{\n  CommandKeys = {\n    XF86Copy = ("big-wm-app-key Copy", Release);\n  };\n}\n' >"$wm"
++kb migrate x11; kb migrate wayland
++check "apply: o volume que faltava entra" "$(value "$cfg" wlmaker KeyBindings XF86AudioMute)" "ShellExecute big-wm-media mute"
++kb undo
++check "undo: o que já era do usuário fica" \
++	"$(value "$cfg" wlmaker KeyBindings XF86Copy)|$(value "$cfg" wlmaker KeyBindings XF86ScreenSaver)|$(value "$wm" wings CommandKeys XF86Copy)" \
++	"AppKey Copy|LockScreen|big-wm-app-key Copy Release"
++check "undo: sem volume que o usuário nunca teve" "$(value "$cfg" wlmaker KeyBindings XF86AudioMute)|$(value "$wm" wings CommandKeys XF86Paste)" "None|None"
++
++# Um dicionário fechado na mesma linha da última entrada, sem ";": o ";"
++# vem antes das linhas novas.
++profile h
++printf '{ Keyboard = { }; KeyBindings = {"Logo+L" = LockScreen}; }\n' >"$cfg"
++kb migrate wayland
++check "} na mesma linha: válido e completo" \
++	"$(python3 -I tests/plistcheck.py "$cfg" >/dev/null 2>&1; echo $?) $(value "$cfg" wlmaker KeyBindings Logo+L) $(value "$cfg" wlmaker KeyBindings XF86Copy)" \
++	"0 LockScreen AppKey Copy"
++
++# Sem poder gravar: uma linha no log, nada de traceback, o login segue.
++if [ "$(id -u)" != 0 ]; then
++	profile i
++	chmod 500 "$home/.config/wlmaker"
++	err=$(HOME=$home BIGWM_WLMAKER=$tmp/wlmaker-novo session/bin/big-wm-keyboard migrate wayland 2>&1)
++	check "sem permissão: sai com 1, sem traceback" "$?|$(grep -c Traceback <<<"$err")" "1|0"
++	chmod 700 "$home/.config/wlmaker"
++fi
++
 +# Regras por aplicativo (as mesmas do wlmaker).
 +key() { HOME=$tmp session/bin/big-wm-app-key --show "$@"; }
 +check "Copiar num editor" "$(key Copy org.kde.kate)" Ctrl+C
@@ -4850,6 +5277,68 @@ index 0000000..261433e
 +	"$(key Copy org.communitybig.ashyterm)|$(key Copy meushell)|$(key Paste meushell)" \
 +	"Ctrl+Shift+C|Ctrl+Shift+C|Shift+Insert"
 +
++# O app-keys.conf é lido como o inih do wlmaker o lê (conferido com ele).
++printf '%s\n' '# c' '; c' '[terminal] ; meu' 'match = foot, kitty ; outro' '  myterm' 'Copy: Ctrl+Shift+C' \
++	'Paste = a;b' 'Cut = x ;y' '' '   cont depois de branco' '[bad ; x]' 'Find = f' '[ sp ]' 'Help=;h' 'nada' \
++	'a ;b = c' 'Undo =   ' $'Props = p\r' '[x]' $'\ttab = t' >"$tmp/ini"
++# shellcheck disable=SC2016
++check "app-keys.conf como o inih" "$(bash -c 'eval "$(sed -n "/^sections=/,/^# Primeiro valor/p" session/bin/big-wm-app-key)"
++load "$1"; for i in "${!names[@]}"; do printf "%s|%s|%s;" "${sections[i]}" "${names[i]}" "${values[i]}"; done' _ "$tmp/ini")" \
++	"terminal|match|foot, kitty;terminal|match|myterm;terminal|Copy|Ctrl+Shift+C;terminal|Paste|a;b;terminal|Cut|x;terminal|Cut|cont depois de branco;terminal|Find|f; sp |Help|;h; sp |Undo|; sp |Props|p;x|tab|t;"
++
++# native no X11: XSendEvent pelo big-wm-send-key, nunca o xdotool (o XTEST
++# dele passaria pela CommandKey do Window Maker, que chamaria tudo de novo).
++mkdir -p "$tmp/ak"
++# shellcheck disable=SC2016
++printf '#!/bin/sh\ncase $1 in getactivewindow) echo 4242 ;; getwindowclassname) echo "$AK_CLASS" ;; *) echo "xdotool $*" >>"$AK_LOG" ;; esac\n' >"$tmp/ak/xdotool"
++# shellcheck disable=SC2016
++printf '#!/bin/sh\necho "send-key $*" >>"$AK_LOG"\n' >"$tmp/ak/big-wm-send-key"
++chmod +x "$tmp"/ak/*
++ak() { # classe tecla
++	: >"$tmp/ak.log"
++	HOME=$tmp AK_CLASS=$1 AK_LOG=$tmp/ak.log BIGWM_LIBDIR=$tmp/ak PATH=$tmp/ak:$PATH session/bin/big-wm-app-key "$2"
++	tr '\n' '|' <"$tmp/ak.log"
++}
++check "native no X11: XSendEvent, sem XTEST" "$(ak virt-manager Copy)" "send-key XF86Copy 4242|"
++check "atalho no X11: pelo xdotool" "$(ak gedit Copy)" "xdotool key ctrl+c|"
++# Com um X de verdade (fora do CI), a tecla chega a uma janela só nossa.
++if [ -n "${DISPLAY:-}" ] && got=$(python3 -I - <<'P'
++import ctypes, ctypes.util, subprocess, sys, time
++x = ctypes.CDLL(ctypes.util.find_library("X11") or sys.exit(1))
++x.XOpenDisplay.restype = ctypes.c_void_p
++x.XOpenDisplay.argtypes = [ctypes.c_char_p]
++d = x.XOpenDisplay(None) or sys.exit(1)
++x.XDefaultRootWindow.restype = ctypes.c_ulong
++x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
++x.XCreateSimpleWindow.restype = ctypes.c_ulong
++x.XCreateSimpleWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.c_int] * 2 + [ctypes.c_uint] * 3 + [ctypes.c_ulong] * 2
++x.XSelectInput.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_long]
++x.XPending.argtypes = [ctypes.c_void_p]
++x.XNextEvent.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
++x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
++x.XLookupKeysym.restype = ctypes.c_ulong
++x.XLookupKeysym.argtypes = [ctypes.c_void_p, ctypes.c_int]
++x.XKeysymToString.restype = ctypes.c_char_p
++x.XKeysymToString.argtypes = [ctypes.c_ulong]
++w = x.XCreateSimpleWindow(d, x.XDefaultRootWindow(d), 0, 0, 1, 1, 0, 0, 0)  # sem mapear
++x.XSelectInput(d, w, 3)
++x.XSync(d, 0)
++rc = subprocess.run(["session/lib/big-wm-send-key", "--to", str(w), "XF86Copy"]).returncode
++ev, got, end = (ctypes.c_long * 24)(), [], time.time() + 3
++while len(got) < 2 and time.time() < end:
++    if not x.XPending(d):
++        time.sleep(0.01)
++        continue
++    x.XNextEvent(d, ev)
++    raw = bytes(ev)
++    name = x.XKeysymToString(x.XLookupKeysym(ev, 0)) or b"?"
++    got.append(f"{raw[0]}:{raw[16]}:{name.decode()}")  # tipo, send_event, tecla
++print(rc, *got)
++P
++); then
++	check "big-wm-send-key no X: aperta e solta, sintético" "$got" "0 2:1:XF86Copy 3:1:XF86Copy"
++fi
++
 +# A lua: só o Sun Type 6 USB, só a tecla dela.
 +if command -v systemd-hwdb >/dev/null; then
 +	mkdir -p "$tmp/root/usr/lib/udev/hwdb.d" "$tmp/root/etc/udev"
@@ -4861,26 +5350,39 @@ index 0000000..261433e
 +		check "hwdb: $id fica como está" "$(query "evdev:input:${id}e0110-e0,1")" ""
 +	done
 +fi
++# O .install recompila no /usr, como o hook do systemd: um /etc/udev/hwdb.bin
++# esconderia as atualizações seguintes do hwdb.
++check "install: hwdb no /usr" \
++	"$(grep -c 'systemd-hwdb --usr update' pkgbuild/big-wm-session.install)|$(grep -c 'systemd-hwdb update' pkgbuild/big-wm-session.install)" "1|0"
 +
 +# Layout do X11: o global só quando o servidor está com outro.
 +mkdir -p "$tmp/x"
 +# shellcheck disable=SC2016
-+printf '#!/bin/sh\n[ "$1" = -query ] && { printf "rules: evdev\\nlayout: $NOW_L\\nvariant: $NOW_V\\n"; exit; }\necho "$*" >>$LOG\n' >"$tmp/x/setxkbmap"
++printf '#!/bin/sh\n[ "$1" = -query ] && { printf "rules: evdev\\nmodel: ${NOW_M:-pc105}\\nlayout: $NOW_L\\nvariant: $NOW_V\\n"; [ -n "$NOW_O" ] && printf "options: $NOW_O\\n"; exit; }\necho "$*" >>$LOG\n' >"$tmp/x/setxkbmap"
 +# shellcheck disable=SC2016
 +printf '#!/bin/sh\n[ "$1" = list ] && { printf "2\\n9\\n11\\n"; exit; }\n[ "$2" = 11 ] && echo "	Device Product ID (266):	1072, 5" || echo "	Device Product ID (266):	1133, 49948"\n' >"$tmp/x/xinput"
 +# shellcheck disable=SC2016
 +printf '#!/bin/sh\nprintf "   X11 Layout: us\\n  X11 Variant: intl\\n$OPTS"\n' >"$tmp/x/localectl"
 +chmod +x "$tmp"/x/*
-+x11() { # layout variante opções-do-localectl
++x11() { # layout variante opções-do-localectl [opções-do-servidor [modelo-do-servidor]]
 +	: >"$tmp/log"
-+	NOW_L=$1 NOW_V=$2 OPTS=$3 LOG=$tmp/log PATH=$tmp/x:$PATH bash -c '. session/lib/big-wm-keyboard.sh; big_wm_keyboard_x11'
++	NOW_L=$1 NOW_V=$2 OPTS=$3 NOW_O=${4:-} NOW_M=${5:-} LOG=$tmp/log PATH=$tmp/x:$PATH \
++		BIGWM_XORG_SUN=${xorg_sun-$PWD/data/xorg/61-big-wm-sun-type6.conf} bash -c '. session/lib/big-wm-keyboard.sh; big_wm_keyboard_x11'
 +	tr '\n' '|' <"$tmp/log"
 +}
 +check "X11: servidor já com o layout: nada muda" "$(x11 us intl '')" ""
 +check "X11: outro layout: global e só o Sun de novo" "$(x11 br '' '')" \
-+	"-layout us -model pc105 -variant intl|-device 11 -option compose:menu -option eurosign:4|"
-+check "X11: opções do localectl: o Sun ganha as dele" "$(x11 us intl '  X11 Options: ctrl:nocaps\n')" \
++	"-option  -layout us -model pc105 -variant intl|-device 11 -option compose:menu -option eurosign:4|"
++check "X11: opções do localectl: o Sun ganha as dele" "$(x11 us intl '  X11 Options: ctrl:nocaps,grp:alt_shift_toggle\n' grp:alt_shift_toggle,ctrl:nocaps)" \
 +	"-device 11 -option compose:menu -option eurosign:4|"
++check "X11: servidor com outras opções: as do sistema no lugar" "$(x11 us intl '  X11 Options: ctrl:nocaps\n' compose:menu,eurosign:4)" \
++	"-option  -layout us -model pc105 -variant intl -option ctrl:nocaps|-device 11 -option compose:menu -option eurosign:4|"
++check "X11: outro modelo: o do sistema" "$(x11 us intl '' '' pc104)" \
++	"-option  -layout us -model pc105 -variant intl|-device 11 -option compose:menu -option eurosign:4|"
++if [ ! -e /etc/X11/xorg.conf.d/61-big-wm-sun-type6.conf ]; then
++	check "X11: sem o arquivo do Xorg, o Sun fica como os outros" "$(xorg_sun=$tmp/nada x11 br '' '')" \
++		"-option  -layout us -model pc105 -variant intl|"
++fi
 +exit "$status"
 diff --git a/welcome/big-wm-welcome b/welcome/big-wm-welcome
 index 6c1ae08..52c40d6 100755
@@ -4973,3 +5475,6 @@ index 146eb3e..3ae2564 100644
  "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
  "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
  "Language-Team: LANGUAGE <LL@li.org>\n"
+-- 
+2.56.1
+

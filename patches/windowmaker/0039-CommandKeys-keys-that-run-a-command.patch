@@ -1,4 +1,4 @@
-From 1ed881456b441d5cdb9402b8959d6e17c6a68e93 Mon Sep 17 00:00:00 2001
+From 73df2a5442f94cfddf496af945a3c01b7498b0cc Mon Sep 17 00:00:00 2001
 From: Rafael Ruscher <rruscher@gmail.com>
 Date: Thu, 17 Dec 2026 00:40:59 -0300
 Subject: [PATCH] CommandKeys: keys that run a command
@@ -9,32 +9,47 @@ press, repeated while held (volume, brightness), or on release, when the
 keyboard is free for the command to type into the focused window (Copy,
 Undo... of a Sun keyboard, by application).
 
-Every keycode with the keysym is grabbed (XF86AudioPlay is on three with
-evdev), and the keycodes are looked up again when the keymap changes.
+Up to four keycodes that have the keysym unshifted in the first group are
+grabbed (XF86AudioPlay is on three with evdev), or else the one
+XKeysymToKeycode() gives, with the modifiers written: "exclam" grabs a
+plain "1".  The keycodes are looked up again when the keyboard or layout
+changes (setxkbmap, another keyboard), and when xmodmap moves keysyms:
+XkbMapNotify is selected for its keysyms detail only, a burst of them is
+waited on to settle, and the frames are grabbed again only if the
+keycodes of a command key changed.  The other shortcuts still follow only
+a new keyboard.
+
 Each key keeps its own state, so two keys pressed together both run.
 Keys held are told from keys pressed again with detectable auto-repeat,
 or by the release and press of the same time where the server lacks it.
+A press of a key that is down is an auto-repeat only if it comes by the
+auto-repeat delay (the interval, once repeating) plus 250 ms, as
+XkbGetAutoRepeatRate() gives them on each new press.  So a slow
+auto-repeat (xset r rate 3000) does not run the command twice, and a
+release that is lost (the frame unmapped, a menu took it) costs only a
+press that close.
 
 Windows with "Do not bind keyboard shortcuts" are not grabbed: they get
 these keys as they come.
 ---
- NEWS              |  22 ++++
+ NEWS              |  26 +++
  po/Makefile.am    |   1 +
  src/Makefile.am   |   2 +
- src/commandkeys.c | 319 ++++++++++++++++++++++++++++++++++++++++++++++
- src/commandkeys.h |  53 ++++++++
- src/defaults.c    |  24 ++++
- src/event.c       |  10 ++
+ src/commandkeys.c | 413 ++++++++++++++++++++++++++++++++++++++++++++++
+ src/commandkeys.h |  58 +++++++
+ src/defaults.c    |  24 +++
+ src/event.c       |  14 ++
+ src/screen.c      |   5 +
  src/window.c      |   2 +
- 8 files changed, 433 insertions(+)
+ 9 files changed, 545 insertions(+)
  create mode 100644 src/commandkeys.c
  create mode 100644 src/commandkeys.h
 
 diff --git a/NEWS b/NEWS
-index ec591c98..953b636a 100644
+index ec591c98..bcaab425 100644
 --- a/NEWS
 +++ b/NEWS
-@@ -3,6 +3,28 @@ NEWS for veteran Window Maker users
+@@ -3,6 +3,32 @@ NEWS for veteran Window Maker users
  
  -- 0.97.0
  
@@ -56,7 +71,11 @@ index ec591c98..953b636a 100644
 +runs when the key is released: the command can then type into the focused
 +window. ":RaiseLower" raises or lowers the focused window.
 +A key that is on several keycodes (the play key of a headset and of a
-+keyboard) runs the command from all of them, also after the keymap changes.
++keyboard) runs the command from up to four of them, those where it is
++unshifted in the first group, also after the keyboard, the layout or the
++keymap changes (another keyboard, setxkbmap, xmodmap). A keysym found only
++with Shift is its key without it ("exclam" is a plain "1"), unless Shift+
++is written.
 +A command key hides a shortcut on the same key, with a warning.
 +
 +
@@ -90,10 +109,10 @@ index 87adfc56..74b931ca 100644
  	screen.c \
 diff --git a/src/commandkeys.c b/src/commandkeys.c
 new file mode 100644
-index 00000000..eb8ed143
+index 00000000..d86d3d00
 --- /dev/null
 +++ b/src/commandkeys.c
-@@ -0,0 +1,319 @@
+@@ -0,0 +1,413 @@
 +/*
 + *  Window Maker window manager
 + *
@@ -131,12 +150,18 @@ index 00000000..eb8ed143
 +#include "startup.h"
 +#include "xmodifier.h"
 +#include "keytree.h"
++#include "screen.h"
 +#include "commandkeys.h"
 +
 +/* Least time between two runs while the key is held */
 +#define REPEAT_MSEC 100
-+/* No auto-repeat is that slow: the key was released in the meantime */
-+#define LOST_RELEASE_MSEC 2000
++/* How late an auto-repeat may come; later, the key was released in the meantime */
++#define REPEAT_MARGIN_MSEC 250
++/* Auto-repeat delay and interval of the X server, where XKB does not tell them */
++#define DEFAULT_REPEAT_DELAY 660
++#define DEFAULT_REPEAT_INTERVAL 40
++/* Keymap changes come in bursts (xmodmap makes one per line): wait for the last */
++#define KEYMAP_SETTLE_MSEC 200
 +/* Keycodes of one keysym (XF86AudioPlay is on 172, 208 and 215 with evdev) */
 +#define MAX_KEYCODES 4
 +
@@ -158,12 +183,21 @@ index 00000000..eb8ed143
 +	KeyCode down;
 +	Time seen;
 +	Time run;
++	/* It was seen again since it went down: the next auto-repeat is an interval away */
++	Bool repeated;
 +} CommandKey;
 +
 +static CommandKey *commandKeys = NULL;
 +
 +/* False if the server reports auto-repeat as KeyRelease + KeyPress pairs */
 +static Bool detectableAutoRepeat = False;
++
++/* Auto-repeat of the keyboard, read again on every new press (xset r rate) */
++static unsigned int repeatDelay = DEFAULT_REPEAT_DELAY;
++static unsigned int repeatInterval = DEFAULT_REPEAT_INTERVAL;
++
++/* Keymap changes are waited on to settle */
++static WMHandlerID keymapTimer = NULL;
 +
 +/* The keys were compared to the shortcuts since they were set */
 +static Bool conflictsChecked = False;
@@ -209,16 +243,21 @@ index 00000000..eb8ed143
 +}
 +
 +/*
-+ * All the keycodes that have the keysym unshifted, or else the one
-+ * XKeysymToKeycode() gives. Not on this keyboard: fine, the list is for
-+ * several of them, and it is looked up again when the keymap changes.
++ * The keycodes that have the keysym unshifted in the first group (up to
++ * MAX_KEYCODES), or else the one XKeysymToKeycode() gives: a keysym only on
++ * a shifted level is then grabbed on its key with the modifiers given, so
++ * "exclam" is a plain "1" on a US keyboard. Not on this keyboard: fine, the
++ * list is for several of them, and it is looked up again when the keymap
++ * changes. True if the keycodes are not the ones the key had.
 + */
-+static void findKeycodes(CommandKey *key, const KeySym *map, int min_kc, int max_kc, int per)
++static Bool findKeycodes(CommandKey *key, const KeySym *map, int min_kc, int max_kc, int per)
 +{
++	KeyCode old[MAX_KEYCODES];
++	int nold = key->nkeycodes;
 +	int kc;
 +
++	memcpy(old, key->keycodes, sizeof(old));
 +	key->nkeycodes = 0;
-+	key->down = 0;
 +	if (map) {
 +		for (kc = min_kc; kc <= max_kc && key->nkeycodes < MAX_KEYCODES; kc++)
 +			if (map[(kc - min_kc) * per] == key->keysym)
@@ -229,21 +268,62 @@ index 00000000..eb8ed143
 +		if (kc != 0)
 +			key->keycodes[key->nkeycodes++] = kc;
 +	}
++	if (key->nkeycodes == nold && memcmp(old, key->keycodes, nold * sizeof(KeyCode)) == 0)
++		return False;
++	key->down = 0;
++	return True;
 +}
 +
-+/* Look the keycodes up again. Grabs are left to the caller. */
-+void wCommandKeysUpdateKeycodes(void)
++Bool wCommandKeysUpdateKeycodes(void)
 +{
 +	CommandKey *ptr;
 +	KeySym *map;
 +	int min_kc, max_kc, per = 0;
++	Bool changed = False;
 +
 +	XDisplayKeycodes(dpy, &min_kc, &max_kc);
 +	map = XGetKeyboardMapping(dpy, min_kc, max_kc - min_kc + 1, &per);
 +	for (ptr = commandKeys; ptr; ptr = ptr->next)
-+		findKeycodes(ptr, map, min_kc, max_kc, per);
++		if (findKeycodes(ptr, map, min_kc, max_kc, per))
++			changed = True;
 +	if (map)
 +		XFree(map);
++	return changed;
++}
++
++/* The grabs of every frame again, as when the keys are set */
++static void regrabFrames(void)
++{
++	int j;
++
++	for (j = 0; j < w_global.screen_count; j++) {
++		WScreen *scr = wScreenWithNumber(j);
++		WWindow *wwin;
++
++		for (wwin = scr->focused_window; wwin != NULL; wwin = wwin->prev) {
++			XUngrabKey(dpy, AnyKey, AnyModifier, wwin->frame->core->window);
++			if (!WFLAGP(wwin, no_bind_keys))
++				wWindowSetKeyGrabs(wwin);
++		}
++	}
++}
++
++static void keymapSettled(void *data)
++{
++	(void) data;
++
++	keymapTimer = NULL;
++	if (wCommandKeysUpdateKeycodes())
++		regrabFrames();
++}
++
++void wCommandKeysKeymapChanged(void)
++{
++	if (!commandKeys)
++		return;
++	if (keymapTimer)
++		WMDeleteTimerHandler(keymapTimer);
++	keymapTimer = WMAddTimerHandler(KEYMAP_SETTLE_MSEC, keymapSettled, NULL);
 +}
 +
 +static Bool hasKeycode(const CommandKey *key, KeyCode keycode)
@@ -266,6 +346,33 @@ index 00000000..eb8ed143
 +	XPeekEvent(dpy, &next);
 +	return next.type == KeyPress && next.xkey.keycode == event->keycode
 +		&& next.xkey.time == event->time;
++}
++
++/* The auto-repeat that will come while a key just pressed is held */
++static void readRepeatRate(void)
++{
++	unsigned int delay, interval;
++
++	if (XkbGetAutoRepeatRate(dpy, XkbUseCoreKbd, &delay, &interval)) {
++		repeatDelay = delay;
++		repeatInterval = interval;
++	}
++}
++
++/*
++ * A press of a key that is down is an auto-repeat if it is not much later
++ * than one is due: the delay after the press, the interval after an
++ * auto-repeat. Later, the release was lost (the grab window was unmapped, or
++ * a menu took it) and the key was pressed again. Earlier is not told apart:
++ * auto-repeat may come from the client of a VNC or nested server, at its
++ * own rate.
++ */
++static Bool isAutoRepeat(const CommandKey *key, Time time)
++{
++	unsigned int due = key->repeated ? repeatInterval : repeatDelay;
++
++	/* server time is 32 bits: it wraps around after 49 days */
++	return (unsigned int) (time - key->seen) <= due + REPEAT_MARGIN_MSEC;
 +}
 +
 +void wCommandKeysSet(WMPropList *dict)
@@ -398,10 +505,14 @@ index 00000000..eb8ed143
 +	if (!ptr)
 +		return False;
 +
-+	if (ptr->down == event->keycode && event->time - ptr->seen < LOST_RELEASE_MSEC) {
++	if (ptr->down == event->keycode && isAutoRepeat(ptr, event->time)) {
 +		ptr->seen = event->time;
-+		if (ptr->mode != RUN_REPEATED || event->time - ptr->run < REPEAT_MSEC)
-+			return True;
++		ptr->repeated = True;
++		if (ptr->mode == RUN_REPEATED && event->time - ptr->run >= REPEAT_MSEC) {
++			ptr->run = event->time;
++			runCommand(scr, ptr->command);
++		}
++		return True;
 +	}
 +	/* One key is down once: not also with the modifiers it had before */
 +	for (other = commandKeys; other; other = other->next)
@@ -409,16 +520,18 @@ index 00000000..eb8ed143
 +			other->down = 0;
 +	ptr->down = event->keycode;
 +	ptr->seen = ptr->run = event->time;
++	ptr->repeated = False;
++	readRepeatRate();
 +	if (ptr->mode != RUN_ON_RELEASE)
 +		runCommand(scr, ptr->command);
 +	return True;
 +}
 diff --git a/src/commandkeys.h b/src/commandkeys.h
 new file mode 100644
-index 00000000..7165a951
+index 00000000..a963e95e
 --- /dev/null
 +++ b/src/commandkeys.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,58 @@
 +/*
 + *  Window Maker window manager
 + *
@@ -462,8 +575,13 @@ index 00000000..7165a951
 +/* Replace the keys by those of the dictionary. Grabs are left to the caller. */
 +void wCommandKeysSet(WMPropList *dict);
 +
-+/* Look the keycodes up again after a keymap change. Grabs are left to the caller. */
-+void wCommandKeysUpdateKeycodes(void);
++/* Look the keycodes up again after a new keyboard. Grabs are left to the caller.
++ * True if they changed. */
++Bool wCommandKeysUpdateKeycodes(void);
++
++/* The keysyms of the keycodes changed (xmodmap): soon look the keycodes up
++ * again, and grab them if they changed */
++void wCommandKeysKeymapChanged(void);
 +
 +/* Grab the keys on a window's frame */
 +void wCommandKeysGrab(Window window);
@@ -529,7 +647,7 @@ index 3b5084ad..654463d8 100644
  {
  	WMPropList *array = tdata;
 diff --git a/src/event.c b/src/event.c
-index a6bd287c..e8e1c9ed 100644
+index a6bd287c..cddfdf65 100644
 --- a/src/event.c
 +++ b/src/event.c
 @@ -68,6 +68,7 @@
@@ -551,7 +669,7 @@ index a6bd287c..e8e1c9ed 100644
  	case MotionNotify:
  		handleMotionNotify(event);
  		break;
-@@ -597,6 +602,8 @@ static void handleExtensions(XEvent * event)
+@@ -597,10 +602,16 @@ static void handleExtensions(XEvent * event)
  			int j;
  			WScreen *scr;
  
@@ -560,7 +678,15 @@ index a6bd287c..e8e1c9ed 100644
  			for (j = 0; j < w_global.screen_count; j++) {
  				scr = wScreenWithNumber(j);
  				wReadKeybindings(scr, w_global.domain.wmaker->dictionary);
-@@ -2212,6 +2219,9 @@ static void handleKeyPress(XEvent * event)
+ 			}
++		} else if (xkb_type == XkbMapNotify) {
++			/* xmodmap: only CommandKeys follow it, the shortcuts keep their keycodes */
++			if (xkbevent->map.changed & XkbKeySymsMask)
++				wCommandKeysKeymapChanged();
+ 		}
+ #ifdef KEEP_XKB_LOCK_STATUS
+ 		else {
+@@ -2212,6 +2223,9 @@ static void handleKeyPress(XEvent * event)
  	 * NULL means we are at the root (idle).                              *
  	 * ------------------------------------------------------------------ */
  
@@ -570,6 +696,22 @@ index a6bd287c..e8e1c9ed 100644
  	if (w_global.shortcut.curpos != NULL) {
  		/*  Inside a chain: look for the next key among children */
  		if (event->xkey.keycode == wKeyBindings[WKBD_KEYCHAIN_CANCEL].keycode &&
+diff --git a/src/screen.c b/src/screen.c
+index a9bcedb9..6332e90c 100644
+--- a/src/screen.c
++++ b/src/screen.c
+@@ -670,6 +670,11 @@ WScreen *wScreenInit(int screen_number)
+ 		XkbSelectEvents(dpy, XkbUseCoreKbd, XkbNewKeyboardNotifyMask, XkbNewKeyboardNotifyMask);
+ #endif				/* KEEP_XKB_LOCK_STATUS */
+ 
++	/* Keysyms moved to other keycodes (xmodmap), for CommandKeys. Only that
++	 * detail: Xlib selects the others for itself. */
++	if (w_global.xext.xkb.supported)
++		XkbSelectEventDetails(dpy, XkbUseCoreKbd, XkbMapNotify, XkbKeySymsMask, XkbKeySymsMask);
++
+ #ifdef USE_RANDR
+ 	if (w_global.xext.randr.supported)
+ 		XRRSelectInput(dpy, scr->root_win,
 diff --git a/src/window.c b/src/window.c
 index 759fe9fd..5e60c648 100644
 --- a/src/window.c
