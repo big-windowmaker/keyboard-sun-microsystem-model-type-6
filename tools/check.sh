@@ -91,7 +91,7 @@ if command -v shellcheck >/dev/null; then
 		ok "shellcheck (nenhum aviso novo)"
 		[ "$old" = 0 ] || echo "aviso: $old do ShellCheck já existem no big-wm de base" >&2
 	else
-		sed 's/^/  /' <<<"$new" >&2
+		while IFS= read -r line; do echo "  $line"; done <<<"$new" >&2
 		bad "shellcheck: avisos que o patch traz"
 	fi
 else
