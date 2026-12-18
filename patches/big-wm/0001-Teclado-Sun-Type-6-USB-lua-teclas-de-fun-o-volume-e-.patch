@@ -1,6 +1,6 @@
-From 3cb6653353cc2907bb2a780d5029d13cae7531b4 Mon Sep 17 00:00:00 2001
+From 506058615cb2cb4e617c577ef74d517bd80a1f17 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Fri, 18 Dec 2026 16:01:04 -0300
+Date: Fri, 18 Dec 2026 16:05:18 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -58,7 +58,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  session/bin/big-wm-media           | 307 +++++++++++++++
  session/bin/big-wm-open            |  12 +-
  session/bin/startbigwm             |   4 +-
- session/lib/big-wm-keyboard.sh     |  34 ++
+ session/lib/big-wm-keyboard.sh     |  36 ++
  session/lib/big-wm-send-key        | 123 ++++++
  tests/integration/idle.sh          |   7 +-
  tests/run.sh                       |  25 +-
@@ -68,7 +68,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  welcome/big-wm-welcome             |   4 +-
  welcome/bigwmwelcome/ui.py         |  18 +-
  welcome/po/big-wm-welcome.pot      |   2 +-
- 35 files changed, 3286 insertions(+), 385 deletions(-)
+ 35 files changed, 3288 insertions(+), 385 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 data/udev/61-big-wm-sun-type6.hwdb
  create mode 100644 data/xorg/61-big-wm-sun-type6.conf
@@ -4528,10 +4528,10 @@ index 88d7d0f..719faae 100755
  # Aparência do xterm (terminal de reserva) e, por cima, os recursos do
  # usuário (~/.Xresources), que valem mais.
 diff --git a/session/lib/big-wm-keyboard.sh b/session/lib/big-wm-keyboard.sh
-index 4e37a55..e36888c 100644
+index 4e37a55..b420f1f 100644
 --- a/session/lib/big-wm-keyboard.sh
 +++ b/session/lib/big-wm-keyboard.sh
-@@ -39,3 +39,37 @@ big_wm_keyboard() {
+@@ -39,3 +39,39 @@ big_wm_keyboard() {
  	XKB_LAYOUT=${XKB_LAYOUT:-us}
  	XKB_MODEL=${XKB_MODEL:-pc105}
  }
@@ -4544,7 +4544,9 @@ index 4e37a55..e36888c 100644
 +# do sistema mais as dele, com o xinput instalado, enquanto o arquivo do Xorg
 +# existir (apagá-lo desfaz as duas coisas).
 +_big_wm_xkb_options() { # "a,b" -> lista ordenada, sem repetidas
-+	sed 's/[[:space:],]\{1,\}/\n/g' <<<"$1" | sed '/^$/d' | sort -u | paste -sd,
++	local list=()
++	IFS=, read -ra list <<<"${1//[[:space:]]/,}"
++	printf '%s\n' "${list[@]}" | sed '/^$/d' | sort -u | paste -sd,
 +}
 +big_wm_keyboard_x11() {
 +	local now id
