@@ -1,6 +1,6 @@
-From 374999a00a665673f224a14754a5f07c069d2f41 Mon Sep 17 00:00:00 2001
+From 3cb6653353cc2907bb2a780d5029d13cae7531b4 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Fri, 18 Dec 2026 15:49:28 -0300
+Date: Fri, 18 Dec 2026 16:01:04 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -63,12 +63,12 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  tests/integration/idle.sh          |   7 +-
  tests/run.sh                       |  25 +-
  tests/sun-type6/lock.sh            |  89 +++++
- tests/sun-type6/media.sh           | 157 ++++++++
+ tests/sun-type6/media.sh           | 158 ++++++++
  tests/sun-type6/profile.sh         | 309 +++++++++++++++
  welcome/big-wm-welcome             |   4 +-
  welcome/bigwmwelcome/ui.py         |  18 +-
  welcome/po/big-wm-welcome.pot      |   2 +-
- 35 files changed, 3285 insertions(+), 385 deletions(-)
+ 35 files changed, 3286 insertions(+), 385 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 data/udev/61-big-wm-sun-type6.hwdb
  create mode 100644 data/xorg/61-big-wm-sun-type6.conf
@@ -3198,7 +3198,7 @@ index 75320a0..2add09a 100644
  msgstr "Notificações"
 diff --git a/session/bin/big-wm-app-key b/session/bin/big-wm-app-key
 new file mode 100755
-index 0000000..2beedc2
+index 0000000..ceb12cf
 --- /dev/null
 +++ b/session/bin/big-wm-app-key
 @@ -0,0 +1,178 @@
@@ -3226,7 +3226,7 @@ index 0000000..2beedc2
 +# meio; "nome = valor" ou "nome: valor"; uma linha recuada depois de uma
 +# entrada é outro valor do mesmo nome; "[seção] ; comentário" é seção.
 +load() {
-+	local raw line section= prev= name
++	local raw line name section='' prev=''
 +	[ -r "$1" ] || return 0
 +	while IFS= read -r raw || [ -n "$raw" ]; do
 +		line=${raw#"${raw%%[![:space:]]*}"}
@@ -4528,7 +4528,7 @@ index 88d7d0f..719faae 100755
  # Aparência do xterm (terminal de reserva) e, por cima, os recursos do
  # usuário (~/.Xresources), que valem mais.
 diff --git a/session/lib/big-wm-keyboard.sh b/session/lib/big-wm-keyboard.sh
-index 4e37a55..e9cb08d 100644
+index 4e37a55..e36888c 100644
 --- a/session/lib/big-wm-keyboard.sh
 +++ b/session/lib/big-wm-keyboard.sh
 @@ -39,3 +39,37 @@ big_wm_keyboard() {
@@ -4544,7 +4544,7 @@ index 4e37a55..e9cb08d 100644
 +# do sistema mais as dele, com o xinput instalado, enquanto o arquivo do Xorg
 +# existir (apagá-lo desfaz as duas coisas).
 +_big_wm_xkb_options() { # "a,b" -> lista ordenada, sem repetidas
-+	tr ', ' '\n\n' <<<"$1" | sed '/^$/d' | sort -u | paste -sd,
++	sed 's/[[:space:],]\{1,\}/\n/g' <<<"$1" | sed '/^$/d' | sort -u | paste -sd,
 +}
 +big_wm_keyboard_x11() {
 +	local now id
@@ -4908,10 +4908,10 @@ index 0000000..9bc1126
 +exit "$status"
 diff --git a/tests/sun-type6/media.sh b/tests/sun-type6/media.sh
 new file mode 100755
-index 0000000..961f30d
+index 0000000..4979373
 --- /dev/null
 +++ b/tests/sun-type6/media.sh
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,158 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
@@ -5044,6 +5044,7 @@ index 0000000..961f30d
 +printf '\0\377\377\377\377\377\377\0AB' >"$tmp/drm/card0-VGA-1/edid"
 +printf '\0\377\377\377\377\377\377\0CD' >"$tmp/drm/card0-HDMI-A-1/edid"
 +stub xdotool 'printf "WINDOW=1\nX=1300\nY=100\nWIDTH=200\nHEIGHT=200\nSCREEN=0\n"'
++# shellcheck disable=SC2016
 +stub xrandr 'case "$1" in
 +--listactivemonitors) printf "Monitors: 2\n 0: +*VGA1 1280/376x1024/301+0+0  VGA1\n 1: +HDMI-A-0 1920/500x1080/300+1280+0  HDMI-A-0\n" ;;
 +--prop) printf "Screen 0: minimum 8 x 8\nVGA1 connected primary 1280x1024+0+0\n\tEDID: \n\t\t00ffffffffffff004142\n\tBorder: 0\nHDMI-A-0 connected 1920x1080+1280+0\n\tEDID: \n\t\t00ffffffffffff00\n\t\t4344\n\tscaling mode: None\n" ;;
