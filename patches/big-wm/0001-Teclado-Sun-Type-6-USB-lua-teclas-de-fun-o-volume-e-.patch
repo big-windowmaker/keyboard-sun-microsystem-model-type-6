@@ -1,6 +1,6 @@
-From 03037af26a1a1993d79ff87c591d6d0e78b0e972 Mon Sep 17 00:00:00 2001
+From 59e2874220aef817965fe84356dad16f5f0479a9 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Fri, 18 Dec 2026 14:14:57 -0300
+Date: Fri, 18 Dec 2026 14:40:59 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -49,7 +49,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  po/es.po                           | 313 ++++++++++-------
  po/pt_BR.po                        | 311 ++++++++++-------
  session/bin/big-wm-app-key         | 163 +++++++++
- session/bin/big-wm-firstrun        |  20 ++
+ session/bin/big-wm-firstrun        |  22 +-
  session/bin/big-wm-keyboard        | 518 +++++++++++++++++++++++++++++
  session/bin/big-wm-lock            |  58 +++-
  session/bin/big-wm-media           | 272 +++++++++++++++
@@ -57,14 +57,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  session/bin/startbigwm             |   4 +-
  session/lib/big-wm-keyboard.sh     |  24 ++
  tests/integration/idle.sh          |   7 +-
- tests/run.sh                       |  17 +-
+ tests/run.sh                       |  21 +-
  tests/sun-type6/lock.sh            |  88 +++++
  tests/sun-type6/media.sh           | 141 ++++++++
  tests/sun-type6/profile.sh         | 195 +++++++++++
  welcome/big-wm-welcome             |   4 +-
  welcome/bigwmwelcome/ui.py         |  18 +-
  welcome/po/big-wm-welcome.pot      |   2 +-
- 34 files changed, 2814 insertions(+), 380 deletions(-)
+ 34 files changed, 2817 insertions(+), 383 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 data/udev/61-big-wm-sun-type6.hwdb
  create mode 100644 data/xorg/61-big-wm-sun-type6.conf
@@ -3274,9 +3274,18 @@ index 0000000..c8985ee
 +	;;
 +esac
 diff --git a/session/bin/big-wm-firstrun b/session/bin/big-wm-firstrun
-index c6cde18..509dd8f 100755
+index c6cde18..fe610fe 100755
 --- a/session/bin/big-wm-firstrun
 +++ b/session/bin/big-wm-firstrun
+@@ -964,7 +964,7 @@ theme_sum() {
+ # Monta em $1 (que não existe) o chrome/ do Big WindowMaker.
+ firefox_compose() {
+ 	local dest=$1 sheet
+-	mkdir -p "$dest" && cp -r "$firefox_theme" "$dest/netscape4" || return 1
++	mkdir -p "$dest" && cp -R "$firefox_theme" "$dest/netscape4" || return 1
+ 	for sheet in userChrome.css userContent.css; do
+ 		[ -e "$dest/netscape4/$sheet" ] || continue
+ 		cat >"$dest/$sheet" <<-EOF
 @@ -1420,6 +1420,7 @@ setup_x11() {
  		x11-polkit-noappicon "Pedido de senha (polkit)"
  	migrate_frames_x11 "$defaults/WMWindowAttributes"
@@ -4365,7 +4374,7 @@ index 1b7a5ef..d0d3aad 100755
  
  [ "$ran" = 1 ] || { echo "idle: sem Xvfb e sem wlmaker, pulado" >&2; exit 77; }
 diff --git a/tests/run.sh b/tests/run.sh
-index 7c497f1..8862649 100755
+index 7c497f1..1984dd0 100755
 --- a/tests/run.sh
 +++ b/tests/run.sh
 @@ -48,7 +48,7 @@ if command -v shellcheck >/dev/null; then
@@ -4413,6 +4422,24 @@ index 7c497f1..8862649 100755
  # 6b0. big-wm-welcome: sessão, atalhos reais, preferências, primeiro login,
  #      páginas e todas as cenas da ilustração (tests/welcome).
  if python3 -I -m unittest discover -s tests/welcome -t tests/welcome >"${TMPDIR:-/tmp}/welcome-tests.log" 2>&1; then
+@@ -3460,7 +3471,7 @@ printf '#!/bin/sh\n' >"$fx/firefox" && chmod +x "$fx/firefox"
+ printf '[Profile0]\nPath=novo\n[Profile1]\nPath=antigo\n[Profile2]\nPath=apagado\n[Profile3]\nPath=%s\n' \
+ 	"$fx/home/.mozilla/firefox/meu" >"$fx/home/.mozilla/firefox/profiles.ini"
+ for p in novo antigo apagado meu; do mkdir -p "$fx/home/.mozilla/firefox/$p"; done
+-cp -r "$fx/theme" "$fx/home/.mozilla/firefox/antigo/chrome"
++cp -R "$fx/theme" "$fx/home/.mozilla/firefox/antigo/chrome"
+ (cd "$fx/home/.mozilla/firefox/antigo/chrome" && find . -type f ! -name .big-wm-theme -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) |
+ 	sha256sum | cut -d' ' -f1 >"$fx/home/.mozilla/firefox/antigo/chrome/.big-wm-theme"
+ : >"$fx/home/.mozilla/firefox/apagado/.big-wm-firefox"
+@@ -3543,7 +3554,7 @@ printf '[{"browser": "brave", "app_file": "brave-web.whatsapp.com__-Default.desk
+ printf '#!/bin/sh\n' >"$wa/firefox" && chmod +x "$wa/firefox"
+ sed -n '/^webapps_skel=/,/^# Ícone fixo de um atalho do Clip/p' session/bin/big-wm-firstrun >"$wa/lib.sh"
+ # Com o Brave instalado, nada muda.
+-cp -r "$wa/home" "$wa/home-antes"
++cp -R "$wa/home" "$wa/home-antes"
+ (
+ 	# shellcheck disable=SC2329
+ 	log() { :; }
 diff --git a/tests/sun-type6/lock.sh b/tests/sun-type6/lock.sh
 new file mode 100755
 index 0000000..88103a3
