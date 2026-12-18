@@ -26,7 +26,12 @@ for repo in big-wm packages; do
 	fi
 	git clone -q "$url" "$dest/$repo"
 	git -C "$dest/$repo" -c advice.detachedHead=false checkout -q "$commit"
+	patches=("$here/patches/$repo"/*.patch)
+	if [ ! -e "${patches[0]}" ]; then
+		echo "prepare: patches/$repo vazio" >&2
+		exit 1
+	fi
 	git -C "$dest/$repo" -c user.name=prepare -c user.email=prepare@localhost \
-		am -q --whitespace=nowarn "$here/patches/$repo"/*.patch
-	echo "prepare: $repo $commit + $(ls "$here/patches/$repo"/*.patch | wc -l) patch(es)"
+		am -q --whitespace=nowarn "${patches[@]}"
+	echo "prepare: $repo $commit + ${#patches[@]} patch(es)"
 done
