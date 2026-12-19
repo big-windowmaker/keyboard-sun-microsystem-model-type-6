@@ -1,5 +1,6 @@
 # shellcheck shell=bash
 # SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Rafael Ruscher <rruscher@gmail.com>
 #
 # A lua do Sun Type 6 USB (61-big-wm-sun-type6.hwdb): o hook do systemd
 # recompila o hwdb só no fim da transação, e um teclado já conectado só muda

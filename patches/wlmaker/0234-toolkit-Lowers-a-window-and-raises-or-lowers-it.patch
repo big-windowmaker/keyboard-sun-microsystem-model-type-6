@@ -1,5 +1,5 @@
 From 74aa06890a0e5c766e4a2e7650eb87d500557d0a Mon Sep 17 00:00:00 2001
-From: ruscher <rruscher@gmail.com>
+From: Rafael Ruscher <rruscher@gmail.com>
 Date: Thu, 17 Dec 2026 00:14:55 -0300
 Subject: [PATCH 234/235] toolkit: Lowers a window, and raises or lowers it
 

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Rafael Ruscher <rruscher@gmail.com>
 #
 # Big WM Sun Type 6: o teclado Sun Type 6 USB (0430:0005) no Linux.
 #
@@ -8,7 +9,7 @@
 # O hwdb e o Xorg têm lugares fixos, onde o udev e o Xorg os procuram: o
 # PREFIX não os muda (UDEVDIR e XORGCONFDIR, sim).
 
-VERSION      = 1.0.0
+VERSION      = 1.0.1
 PREFIX      ?= /usr
 DATADIR      = $(PREFIX)/share
 PKGDATADIR   = $(DATADIR)/big-wm-sun-type6

@@ -1,0 +1,17 @@
+Autor
+    Rafael Ruscher <rruscher@gmail.com>
+        O suporte ao teclado Sun Microsystems Type 6 USB (0430:0005): o
+        diagnóstico, o pacote big-wm-sun-type6, os patches do big-wm, do
+        wlmaker e do Window Maker, os testes e a documentação.
+
+Mantenedores do Big WindowMaker
+    Rafael Ruscher <rruscher@gmail.com>
+    Barnabé Di Kartola <barnabedikartola@gmail.com>
+
+Os patches do wlmaker e do Window Maker modificam programas de outros
+autores: Philipp Kaeser (wlmaker, Apache-2.0) e os autores do Window Maker
+(GPL-2.0-or-later), a começar por Alfredo Kojima.
+
+Sun e Sun Microsystems são marcas registradas da Oracle e de suas afiliadas.
+Este projeto não tem relação com a Oracle; o nome descreve o teclado que ele
+faz funcionar.
