@@ -1,9 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Rafael Ruscher <rruscher@gmail.com>
 #
 # Confere este repositório contra as revisões de patches/BASE:
 #
-#   1. os testes do pacote big-wm-sun-type6 passam (make check);
+#   1. os testes do pacote big-wm-sun-type6 passam (make check), e o
+#      docs/images/teclas.svg é o que o tools/teclas-svg.py gera;
 #   2. os patches aplicam no big-wm e no packages (tools/prepare.sh);
 #   3. os testes do Sun Type 6 passam no big-wm com o patch e os scripts em
 #      Python compilam (e o ShellCheck e os catálogos, se as ferramentas
@@ -51,6 +53,11 @@ if out=$(make -s -C "$here" check 2>&1); then
 else
 	grep -v '^ok' <<<"$out" >&2
 	bad "big-wm-sun-type6: make check"
+fi
+if python3 -I "$here/tools/teclas-svg.py" | cmp -s - "$here/docs/images/teclas.svg"; then
+	ok "docs/images/teclas.svg em dia com tools/teclas-svg.py"
+else
+	bad "docs/images/teclas.svg difere do que tools/teclas-svg.py gera"
 fi
 
 if ! "$here/tools/prepare.sh" "$work"; then
