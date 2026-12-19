@@ -207,7 +207,7 @@ com repositório e pacote próprios. O `big-wm-session` depende dele.
 
 | O quê | Resultado |
 |---|---|
-| `tests/run.sh` do pacote (o `check()`) | 25 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
+| `tests/run.sh` do pacote (o `check()`) | 26 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
 | Testes contra versões quebradas | O `.install` sem `--usr`, relendo todo teclado da Sun ou só o primeiro evento do Sun Type 6, e o hwdb casando qualquer produto da Sun: todos reprovam. A primeira versão do teste deixava passar o segundo caso, e ganhou um Sun de outro modelo |
 | `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install` |
 

@@ -130,11 +130,7 @@ if make -s install DESTDIR="$tmp/dest" >"$tmp/make.log" 2>&1; then
 	check "make install: os arquivos" "$(cd "$tmp/dest" && find . -type f | LC_ALL=C sort)" \
 		"./usr/lib/udev/hwdb.d/61-big-wm-sun-type6.hwdb
 ./usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf
-./usr/share/doc/big-wm-sun-type6/README.md
-./usr/share/doc/big-wm-sun-type6/XCompose
-./usr/share/doc/big-wm-sun-type6/docs/01-diagnostico.md
-./usr/share/doc/big-wm-sun-type6/docs/02-implementacao.md
-./usr/share/doc/big-wm-sun-type6/docs/03-validacao.md"
+./usr/share/big-wm-sun-type6/XCompose"
 	check "make install: permissões 644" \
 		"$(cd "$tmp/dest" && find . -type f ! -perm 644 | wc -l)" 0
 else

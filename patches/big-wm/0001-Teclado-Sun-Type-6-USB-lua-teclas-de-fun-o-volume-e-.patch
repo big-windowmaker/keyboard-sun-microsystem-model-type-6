@@ -1,6 +1,6 @@
-From 594905ed903f963dda41791a088bdd699557b771 Mon Sep 17 00:00:00 2001
+From 6c0b764306b0092f84daae91fb3a45b3da28c55f Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Sat, 19 Dec 2026 11:09:52 -0300
+Date: Sat, 19 Dec 2026 11:28:01 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -726,7 +726,7 @@ index 0000000..3e45d42
 +  instalado, não faz nada.
 diff --git a/docs/sun-type6/03-validacao.md b/docs/sun-type6/03-validacao.md
 new file mode 100644
-index 0000000..c317c4b
+index 0000000..12be78c
 --- /dev/null
 +++ b/docs/sun-type6/03-validacao.md
 @@ -0,0 +1,247 @@
@@ -939,7 +939,7 @@ index 0000000..c317c4b
 +
 +| O quê | Resultado |
 +|---|---|
-+| `tests/run.sh` do pacote (o `check()`) | 25 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
++| `tests/run.sh` do pacote (o `check()`) | 26 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
 +| Testes contra versões quebradas | O `.install` sem `--usr`, relendo todo teclado da Sun ou só o primeiro evento do Sun Type 6, e o hwdb casando qualquer produto da Sun: todos reprovam. A primeira versão do teste deixava passar o segundo caso, e ganhou um Sun de outro modelo |
 +| `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install` |
 +

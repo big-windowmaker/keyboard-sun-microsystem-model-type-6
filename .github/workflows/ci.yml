@@ -146,7 +146,8 @@ jobs:
               fi
             } >"/tmp/session-$v/PKGBUILD"
             chown -R builder: "/tmp/session-$v"
-            su builder -c "cd /tmp/session-$v && makepkg --noconfirm"
+            # --nodeps: o big-wm-sun-type6 da versão 2 só existe no pacman -U.
+            su builder -c "cd /tmp/session-$v && makepkg --noconfirm --nodeps"
           done
           pacman -U --noconfirm /tmp/session-1/*.pkg.tar.zst
           if pacman -U --noconfirm pkgbuild/big-wm-sun-type6-*.pkg.tar.zst; then

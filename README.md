@@ -117,7 +117,7 @@ makepkg -si
 |---|---|
 | `/usr/lib/udev/hwdb.d/61-big-wm-sun-type6.hwdb` | A lua vira `KEY_COFFEE` (bloquear a tela), só neste teclado |
 | `/usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` | No X11, Compose compõe e AltGr+4 faz €, só neste teclado |
-| `/usr/share/doc/big-wm-sun-type6/` | Esta página, a documentação e o modelo do `~/.XCompose` |
+| `/usr/share/big-wm-sun-type6/XCompose` | O modelo do `~/.XCompose` com a cedilha (no Big WindowMaker, o `big-wm-keyboard` já o põe) |
 
 Depende só do `systemd`. Opcionais: `xorg-server` (Compose no X11) e, para o
 que cada tecla faz, `big-wm-session`, `wlmaker` e `windowmaker` (veja abaixo).
