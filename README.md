@@ -131,7 +131,7 @@ qualquer distribuição com systemd:
 ```sh
 sudo install -Dm644 standalone/61-big-wm-sun-type6.hwdb /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb
 # Recompila onde o hwdb do sistema já está: em /usr (Arch, Manjaro), um
-# /etc/udev/hwdb.bin novo esconderia as atualizações seguintes do sistema.
+# /etc/udev/hwdb.bin novo esconderia as mudanças do hwdb até o boot seguinte.
 if [ -e /usr/lib/udev/hwdb.bin ] && [ ! -e /etc/udev/hwdb.bin ]; then
 	sudo systemd-hwdb --usr update
 else
@@ -217,9 +217,11 @@ Uma `InputClass` em `/etc/X11/xorg.conf.d` não desfaz o arquivo do pacote: o
 Xorg lê o `/usr/share/X11/xorg.conf.d` depois, e ele vence.
 
 Quem rodou `systemd-hwdb update` (sem `--usr`) no Arch ou no Manjaro tem um
-`/etc/udev/hwdb.bin` que nenhum pacote instalou e que esconde as atualizações
-do hwdb do sistema: `pacman -Qo /etc/udev/hwdb.bin` diz que é de ninguém.
-Apague-o e recompile com `sudo systemd-hwdb --usr update`.
+`/etc/udev/hwdb.bin` que nenhum pacote instalou (`pacman -Qo
+/etc/udev/hwdb.bin` diz que é de ninguém). Ele vale no lugar do
+`/usr/lib/udev/hwdb.bin` e o systemd só o refaz no boot seguinte a uma
+atualização: até lá, remover este hwdb não muda nada. Apague-o e recompile com
+`sudo systemd-hwdb --usr update`.
 
 ## 🚧 Limites conhecidos
 

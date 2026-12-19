@@ -1,6 +1,6 @@
-From d3023d96d86651d3e3bef6c10c246eb24bb860b6 Mon Sep 17 00:00:00 2001
+From 3e7913ae268057106b23002ebf27fc7361c32345 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Sat, 19 Dec 2026 09:43:10 -0300
+Date: Sat, 19 Dec 2026 09:45:00 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -43,7 +43,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  docs/README.md                       |   3 +
  docs/guia-do-usuario.md              |  19 +
  docs/sun-type6/01-diagnostico.md     |  75 ++++
- docs/sun-type6/02-implementacao.md   | 179 ++++++++
+ docs/sun-type6/02-implementacao.md   | 180 ++++++++
  docs/sun-type6/03-validacao.md       | 234 +++++++++++
  pkgbuild/PKGBUILD                    |  23 +-
  pkgbuild/big-wm-session.install      |  30 ++
@@ -69,7 +69,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  welcome/big-wm-welcome               |   4 +-
  welcome/bigwmwelcome/ui.py           |  18 +-
  welcome/po/big-wm-welcome.pot        |   2 +-
- 36 files changed, 3291 insertions(+), 386 deletions(-)
+ 36 files changed, 3292 insertions(+), 386 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 data/udev/61-big-wm-sun-type6.hwdb
  create mode 100644 data/xorg/61-big-wm-sun-type6.conf
@@ -577,10 +577,10 @@ index 0000000..5e2e9a8
 +`~/.XCompose`.
 diff --git a/docs/sun-type6/02-implementacao.md b/docs/sun-type6/02-implementacao.md
 new file mode 100644
-index 0000000..2bb591b
+index 0000000..08c4084
 --- /dev/null
 +++ b/docs/sun-type6/02-implementacao.md
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,180 @@
 +# Sun Type 6 USB: implementação
 +
 +Nada residente foi acrescentado. Cada tecla é atendida por quem já a recebe:
@@ -732,9 +732,10 @@ index 0000000..2bb591b
 +
 +O hwdb é recompilado com `--usr`, como faz o hook do systemd do Arch: sem ele,
 +o `systemd-hwdb update` grava um `/etc/udev/hwdb.bin`, que passa a valer no
-+lugar do `/usr/lib/udev/hwdb.bin` e esconde as atualizações seguintes. Quem
-+tem um `/etc/udev/hwdb.bin` que nenhum pacote instalou pode apagá-lo e rodar
-+`sudo systemd-hwdb --usr update`.
++lugar do `/usr/lib/udev/hwdb.bin`. O `systemd-hwdb-update.service` só o refaz
++no boot seguinte a uma atualização do `/usr`: até lá, o que um pacote muda no
++hwdb (instalar ou remover este) não vale. Quem tem um `/etc/udev/hwdb.bin` que
++nenhum pacote instalou pode apagá-lo e rodar `sudo systemd-hwdb --usr update`.
 +
 +## Limites conhecidos
 +
@@ -1072,7 +1073,7 @@ index 7d6f188..a9b9c9f 100644
  
 diff --git a/pkgbuild/big-wm-session.install b/pkgbuild/big-wm-session.install
 new file mode 100644
-index 0000000..4e6af36
+index 0000000..bdc2381
 --- /dev/null
 +++ b/pkgbuild/big-wm-session.install
 @@ -0,0 +1,30 @@
@@ -1082,7 +1083,7 @@ index 0000000..4e6af36
 +# ao ser relido. Com o Sun conectado, recompila aqui e relê só os eventos
 +# dele; nenhum outro dispositivo é tocado. O --usr grava o mesmo
 +# /usr/lib/udev/hwdb.bin do hook: sem ele, um /etc/udev/hwdb.bin novo
-+# esconderia para sempre as atualizações do hwdb do sistema.
++# valeria no lugar dele, e o systemd só o refaz no boot seguinte.
 +_sun_type6() {
 +	local event found=()
 +	[ -x /usr/bin/udevadm ] || return 0

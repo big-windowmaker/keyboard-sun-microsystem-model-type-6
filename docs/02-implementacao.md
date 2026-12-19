@@ -149,9 +149,10 @@ A sincronização do WPrefs não mexe nestas teclas.
 
 O hwdb é recompilado com `--usr`, como faz o hook do systemd do Arch: sem ele,
 o `systemd-hwdb update` grava um `/etc/udev/hwdb.bin`, que passa a valer no
-lugar do `/usr/lib/udev/hwdb.bin` e esconde as atualizações seguintes. Quem
-tem um `/etc/udev/hwdb.bin` que nenhum pacote instalou pode apagá-lo e rodar
-`sudo systemd-hwdb --usr update`.
+lugar do `/usr/lib/udev/hwdb.bin`. O `systemd-hwdb-update.service` só o refaz
+no boot seguinte a uma atualização do `/usr`: até lá, o que um pacote muda no
+hwdb (instalar ou remover este) não vale. Quem tem um `/etc/udev/hwdb.bin` que
+nenhum pacote instalou pode apagá-lo e rodar `sudo systemd-hwdb --usr update`.
 
 ## Limites conhecidos
 
