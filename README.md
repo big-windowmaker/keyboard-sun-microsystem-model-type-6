@@ -40,7 +40,7 @@ deles, prontos para `git am`, com o CI que os confere:
 | Destino | O que muda |
 |---|---|
 | [big-wm](https://github.com/big-windowmaker/big-wm) | regra do udev (lua), Xorg (Compose), `app-keys.conf`, `big-wm-keyboard`, `big-wm-app-key`, `big-wm-media`, `big-wm-lock`, perfil do usuário, textos e testes |
-| [packages](https://github.com/big-windowmaker/packages) | `wlmaker` -28 (patches 0234 e 0235) e `windowmaker` -29 (patch 0039) |
+| [packages](https://github.com/big-windowmaker/packages) | `wlmaker` -28 (patches 0234 e 0235) e `windowmaker` -29 (patches 0039 e 0040) |
 
 A pasta [`standalone/`](standalone/) tem o que serve em **qualquer
 distribuição**: a regra que impede a lua de desligar o computador, a tecla
@@ -167,7 +167,7 @@ patches/
   big-wm/               o trabalho no big-wm (git am)
   packages/             PKGBUILD, .SRCINFO e os patches do wlmaker e do windowmaker (git am)
   wlmaker/              0234 e 0235, legíveis (os mesmos que vão no packages)
-  windowmaker/          0039, legível
+  windowmaker/          0039 e 0040, legíveis
 standalone/             hwdb, Xorg e XCompose, para qualquer distribuição
 docs/                   diagnóstico, implementação e validação
 tools/prepare.sh        clona os dois repositórios e aplica os patches

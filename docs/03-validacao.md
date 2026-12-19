@@ -187,6 +187,7 @@ rodado também contra o código anterior, e falhou.
 | `CommandKeys` | A mensagem do commit dizia que todos os códigos da tecla eram capturados | Até quatro, os da tecla sem Shift no primeiro grupo | não se aplica |
 | Documentação | Desfazer a Compose com uma `InputClass` em `/etc` não funciona (o Xorg lê o `/usr/share` depois); desfazer a lua falhava para quem instalou pelo `standalone/`; Props, Help e Copy prometiam mais do que fazem | Receitas e textos corrigidos | não se aplica |
 | CI | Um ShellCheck mais novo reprovava linhas antigas do big-wm, e o build dependia do `check`, então nunca rodava | Só reprovam avisos que o patch traz; os jobs são independentes; a suíte inteira do big-wm roda com o patch. Ela achou ainda quatro avisos do ShellCheck 0.12 no código novo e um no antigo (`tests/integration/lock-compositor.sh`), todos corrigidos | no próprio CI |
+| Window Maker | O log do CI mostrou dois avisos do compilador no código antigo: uma gravidade desconhecida nas dicas da janela (`WM_NORMAL_HINTS`, que vem do programa) deixava a posição da janela sem valor, e o `wmmenugen` guardava o `strchr()` de uma string `const` | Patch 0040: a gravidade desconhecida vale como `StaticGravity` | no próprio CI |
 
 Depois das duas revisões, os testes do wlmaker (30 de 30) passaram com a
 árvore corrigida, sem nenhum aviso de compilação, e a `.SRCINFO` de cada

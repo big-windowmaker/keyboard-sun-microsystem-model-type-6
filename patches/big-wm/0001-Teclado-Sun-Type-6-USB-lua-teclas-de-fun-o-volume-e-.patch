@@ -1,6 +1,6 @@
-From fc22dda1dfe8b7d572753dded64cceb65a3b8b58 Mon Sep 17 00:00:00 2001
+From d3023d96d86651d3e3bef6c10c246eb24bb860b6 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Fri, 18 Dec 2026 16:16:49 -0300
+Date: Sat, 19 Dec 2026 09:43:10 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -43,8 +43,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  docs/README.md                       |   3 +
  docs/guia-do-usuario.md              |  19 +
  docs/sun-type6/01-diagnostico.md     |  75 ++++
- docs/sun-type6/02-implementacao.md   | 178 ++++++++
- docs/sun-type6/03-validacao.md       | 233 +++++++++++
+ docs/sun-type6/02-implementacao.md   | 179 ++++++++
+ docs/sun-type6/03-validacao.md       | 234 +++++++++++
  pkgbuild/PKGBUILD                    |  23 +-
  pkgbuild/big-wm-session.install      |  30 ++
  po/POTFILES                          |   2 +
@@ -69,7 +69,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  welcome/big-wm-welcome               |   4 +-
  welcome/bigwmwelcome/ui.py           |  18 +-
  welcome/po/big-wm-welcome.pot        |   2 +-
- 36 files changed, 3289 insertions(+), 386 deletions(-)
+ 36 files changed, 3291 insertions(+), 386 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 data/udev/61-big-wm-sun-type6.hwdb
  create mode 100644 data/xorg/61-big-wm-sun-type6.conf
@@ -577,10 +577,10 @@ index 0000000..5e2e9a8
 +`~/.XCompose`.
 diff --git a/docs/sun-type6/02-implementacao.md b/docs/sun-type6/02-implementacao.md
 new file mode 100644
-index 0000000..14eb979
+index 0000000..2bb591b
 --- /dev/null
 +++ b/docs/sun-type6/02-implementacao.md
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,179 @@
 +# Sun Type 6 USB: implementação
 +
 +Nada residente foi acrescentado. Cada tecla é atendida por quem já a recebe:
@@ -613,6 +613,7 @@ index 0000000..14eb979
 +| `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout, modelo ou opções |
 +| `wlmaker` 0234, 0235 | packages | Ações e opções novas do compositor |
 +| `windowmaker` 0039 | packages | `CommandKeys` |
++| `windowmaker` 0040 | packages | Dois avisos do compilador no código antigo |
 +
 +## wlmaker
 +
@@ -761,10 +762,10 @@ index 0000000..14eb979
 +  instalado, não faz nada.
 diff --git a/docs/sun-type6/03-validacao.md b/docs/sun-type6/03-validacao.md
 new file mode 100644
-index 0000000..831529d
+index 0000000..f55005a
 --- /dev/null
 +++ b/docs/sun-type6/03-validacao.md
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,234 @@
 +# Sun Type 6 USB: validação
 +
 +Dezembro de 2026. O que foi testado, como, e o que ainda depende das mãos no
@@ -954,6 +955,7 @@ index 0000000..831529d
 +| `CommandKeys` | A mensagem do commit dizia que todos os códigos da tecla eram capturados | Até quatro, os da tecla sem Shift no primeiro grupo | não se aplica |
 +| Documentação | Desfazer a Compose com uma `InputClass` em `/etc` não funciona (o Xorg lê o `/usr/share` depois); desfazer a lua falhava para quem instalou pelo `standalone/`; Props, Help e Copy prometiam mais do que fazem | Receitas e textos corrigidos | não se aplica |
 +| CI | Um ShellCheck mais novo reprovava linhas antigas do big-wm, e o build dependia do `check`, então nunca rodava | Só reprovam avisos que o patch traz; os jobs são independentes; a suíte inteira do big-wm roda com o patch. Ela achou ainda quatro avisos do ShellCheck 0.12 no código novo e um no antigo (`tests/integration/lock-compositor.sh`), todos corrigidos | no próprio CI |
++| Window Maker | O log do CI mostrou dois avisos do compilador no código antigo: uma gravidade desconhecida nas dicas da janela (`WM_NORMAL_HINTS`, que vem do programa) deixava a posição da janela sem valor, e o `wmmenugen` guardava o `strchr()` de uma string `const` | Patch 0040: a gravidade desconhecida vale como `StaticGravity` | no próprio CI |
 +
 +Depois das duas revisões, os testes do wlmaker (30 de 30) passaram com a
 +árvore corrigida, sem nenhum aviso de compilação, e a `.SRCINFO` de cada
