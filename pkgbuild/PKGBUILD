@@ -1,6 +1,7 @@
 # Maintainer: Rafael Ruscher <rruscher@gmail.com>
 # Maintainer: Barnabé Di Kartola <barnabedikartola@gmail.com>
 # Big WindowMaker: https://github.com/big-windowmaker
+# Autor do suporte ao Sun Type 6: Rafael Ruscher <rruscher@gmail.com>
 #
 # Big WM Sun Type 6: o teclado Sun Type 6 USB (0430:0005) no Linux. A tecla
 # da lua bloqueia a tela em vez de desligar o computador (hwdb do udev) e, na
@@ -12,7 +13,7 @@
 #   BWMSUN_SOURCE="git+file://$PWD/.." makepkg
 
 pkgname=big-wm-sun-type6
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc='Big WindowMaker: teclado Sun Type 6 USB (a lua bloqueia a tela em vez de desligar; Compose e euro no X11)'
 arch=('any')

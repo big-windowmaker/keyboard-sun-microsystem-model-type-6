@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" font-family="DejaVu Sans, Verdana, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Teclas especiais do Sun Type 6 USB no Big WindowMaker</title>
+<desc id="d">Esquema fora de escala. Bloco da esquerda: Help (F1, atalhos), Stop (Esc), Again (refazer), Props (propriedades), Undo (desfazer), Front (frente ou fundo), Copy (copiar), Open (abrir), Paste (colar), Find (localizar), Cut (recortar). Canto superior direito: mudo, volume menos e mais em passos de 5 por cento, e a lua, que bloqueia a tela em vez de desligar o computador. Compose com vírgula e c faz cedilha; AltGr mais 4 faz o euro.</desc>
+<defs><linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d434d"/><stop offset="1" stop-color="#262a31"/></linearGradient></defs>
+<rect x="1" y="1" width="998" height="558" rx="16" fill="#f6f8fa" stroke="#d0d7de"/>
+<text x="30" y="42" font-size="18" fill="#1f2328" font-weight="bold" text-anchor="start">Bloco da esquerda</text>
+<text x="30" y="64" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">no programa em foco, por aplicativo (app-keys.conf)</text>
+<rect x="30" y="87" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="30" y="84" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="105.0" y="111" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Help</text>
+<text x="105.0" y="135" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">F1 · atalhos</text>
+<rect x="30" y="173" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="30" y="170" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="105.0" y="197" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Stop</text>
+<text x="105.0" y="221" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Esc</text>
+<rect x="190" y="173" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="190" y="170" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="265.0" y="197" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Again</text>
+<text x="265.0" y="221" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Refazer</text>
+<rect x="30" y="249" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="30" y="246" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="105.0" y="273" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Props</text>
+<text x="105.0" y="297" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Propriedades</text>
+<rect x="190" y="249" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="190" y="246" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="265.0" y="273" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Undo</text>
+<text x="265.0" y="297" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Desfazer</text>
+<rect x="30" y="325" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="30" y="322" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="105.0" y="349" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Front</text>
+<text x="105.0" y="373" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Frente / fundo</text>
+<rect x="190" y="325" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="190" y="322" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="265.0" y="349" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Copy</text>
+<text x="265.0" y="373" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Copiar</text>
+<rect x="30" y="401" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="30" y="398" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="105.0" y="425" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Open</text>
+<text x="105.0" y="449" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Abrir</text>
+<rect x="190" y="401" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="190" y="398" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="265.0" y="425" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Paste</text>
+<text x="265.0" y="449" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Colar</text>
+<rect x="30" y="477" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="30" y="474" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="105.0" y="501" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Find</text>
+<text x="105.0" y="525" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Localizar</text>
+<rect x="190" y="477" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="190" y="474" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="265.0" y="501" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Cut</text>
+<text x="265.0" y="525" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Recortar</text>
+<text x="400" y="42" font-size="18" fill="#1f2328" font-weight="bold" text-anchor="start">Canto superior direito</text>
+<text x="400" y="64" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">volume da saída em uso, com o valor na tela</text>
+<rect x="400" y="87" width="130" height="64" rx="9" fill="#0d0f12"/>
+<rect x="400" y="84" width="130" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="465.0" y="111" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Mudo</text>
+<text x="465.0" y="135" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">liga / desliga</text>
+<rect x="540" y="87" width="130" height="64" rx="9" fill="#0d0f12"/>
+<rect x="540" y="84" width="130" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="605.0" y="111" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Vol −</text>
+<text x="605.0" y="135" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">−5%</text>
+<rect x="680" y="87" width="130" height="64" rx="9" fill="#0d0f12"/>
+<rect x="680" y="84" width="130" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="745.0" y="111" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Vol +</text>
+<text x="745.0" y="135" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">+5%</text>
+<rect x="820" y="87" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="820" y="84" width="150" height="64" rx="9" fill="url(#cap)" stroke="#1a7f37" stroke-width="3"/>
+<path d="M 898.0 93 a 15 15 0 1 0 0 30 a 19 19 0 0 1 0 -30 z" fill="#f2f2f2"/>
+<text x="895.0" y="135" font-size="13" fill="#1a7f37" font-weight="bold" text-anchor="middle">bloqueia a tela</text>
+<text x="400" y="182" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">Shift + Vol −/+: brilho do monitor em foco (notebook ou DDC/CI)</text>
+<text x="400" y="202" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">Shift + Mudo: Configurações &gt; Monitores</text>
+<rect x="400" y="226" width="570" height="132" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<text x="418" y="254" font-size="16" fill="#1f2328" font-weight="bold" text-anchor="start">A tecla da lua</text>
+<text x="418" y="282" font-size="13.5" fill="#cf222e" font-weight="normal" text-anchor="start" text-decoration="line-through">Antes: código HID 0x70066 → KEY_POWER → o logind desliga o computador</text>
+<text x="418" y="308" font-size="13.5" fill="#1a7f37" font-weight="bold" text-anchor="start">Agora: regra de hwdb só para o 0430:0005 → KEY_COFFEE</text>
+<text x="418" y="332" font-size="13.5" fill="#1a7f37" font-weight="normal" text-anchor="start">→ as sessões bloqueiam a tela, como Super+L; o logind ignora</text>
+<text x="400" y="396" font-size="18" fill="#1f2328" font-weight="bold" text-anchor="start">Compose e AltGr</text>
+<text x="400" y="418" font-size="13" fill="#57606a" font-weight="normal" text-anchor="start">a cedilha em todo programa, o euro neste teclado</text>
+<rect x="400" y="441" width="180" height="64" rx="9" fill="#0d0f12"/>
+<rect x="400" y="438" width="180" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="490.0" y="465" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">Compose</text>
+<text x="490.0" y="489" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">Compose , c → ç</text>
+<rect x="590" y="441" width="150" height="64" rx="9" fill="#0d0f12"/>
+<rect x="590" y="438" width="150" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="665.0" y="465" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">AltGr + 4</text>
+<text x="665.0" y="489" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">€</text>
+<rect x="750" y="441" width="220" height="64" rx="9" fill="#0d0f12"/>
+<rect x="750" y="438" width="220" height="64" rx="9" fill="url(#cap)" stroke="#14171c" stroke-width="1"/>
+<text x="860.0" y="465" font-size="17" fill="#f4f4f4" font-weight="bold" text-anchor="middle">´  +  c</text>
+<text x="860.0" y="489" font-size="13" fill="#9cc7ff" font-weight="normal" text-anchor="middle">ç (também no Chromium)</text>
+<text x="976" y="542" font-size="11.5" fill="#8c959f" font-weight="normal" text-anchor="end">Esquema fora de escala · Sun Type 6 USB (0430:0005)</text>
+</svg>

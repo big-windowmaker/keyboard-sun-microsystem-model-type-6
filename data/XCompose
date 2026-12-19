@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Rafael Ruscher <rruscher@gmail.com>
 #
 # Acento agudo e c fazem a cedilha (ç), também pela tecla Compose, para os
 # programas GTK, Qt e X11 que leem o ~/.XCompose. Copie para ~/.XCompose (se

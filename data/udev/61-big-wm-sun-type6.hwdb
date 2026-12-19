@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Rafael Ruscher <rruscher@gmail.com>
 #
 # Sun Type 6 USB (0430:0005): a tecla da lua envia o código HID "Power"
 # (7/66), que o kernel entrega como KEY_POWER. O logind a trata como o botão

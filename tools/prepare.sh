@@ -1,5 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2026 Rafael Ruscher <rruscher@gmail.com>
 #
 # Clona o big-wm e o packages nas revisões de patches/BASE e aplica os
 # patches deste repositório (git am, um commit por patch).
