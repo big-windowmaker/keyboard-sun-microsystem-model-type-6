@@ -1,6 +1,6 @@
-From 461f5840107c6006b9f19f988d77e8bd30c87b1a Mon Sep 17 00:00:00 2001
+From 594905ed903f963dda41791a088bdd699557b771 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Sat, 19 Dec 2026 09:48:26 -0300
+Date: Sat, 19 Dec 2026 11:09:52 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -9,10 +9,11 @@ Content-Transfer-Encoding: 8bit
 
 O Sun Type 6 USB (0430:0005) inteiro nas duas sessões:
 
-- A lua (HID 0x70066) chegava como KEY_POWER e desligava o computador:
-  uma regra de hwdb, só para este teclado, a troca por KEY_COFFEE, que
-  bloqueia a tela. O big-wm-session.install recompila o hwdb no /usr
-  (como o hook do systemd) e relê o teclado já conectado.
+- A lua (HID 0x70066) chegava como KEY_POWER e desligava o computador.
+  A regra de hwdb que a troca por KEY_COFFEE (bloquear a tela) e a
+  Compose e o € só neste teclado no X11 (xorg.conf.d) vêm no pacote
+  big-wm-sun-type6 (repositório keyboard-sun-microsystem-model-type-6),
+  do qual o big-wm-session passa a depender.
 - Help, Stop, Again, Props, Undo, Front, Copy, Open, Paste, Find e Cut
   fazem o que está escrito nelas, por aplicativo (app-keys.conf): AppKey
   no wlmaker, big-wm-app-key (xdotool) no X11; "native" entrega a tecla
@@ -24,29 +25,27 @@ O Sun Type 6 USB (0430:0005) inteiro nas duas sessões:
   abre.
 - big-wm-keyboard: estado, pôr, tirar e migrar o perfil da conta; o
   firstrun migra uma vez as contas que já existem. O que entra fica
-  anotado, e o undo tira só isso.
-- No X11, a tecla Compose e o € só neste teclado (xorg.conf.d), e
-  ~/.XCompose com o ç em pt_BR.
+  anotado, e o undo tira só isso. Põe o ~/.XCompose com o ç em pt_BR.
+- No X11, a sessão devolve ao Sun as opções do Xorg depois do setxkbmap
+  global, enquanto o arquivo do big-wm-sun-type6 existir.
 
 Testes em tests/sun-type6 (bloqueio, mídia e perfil) e documentação em
-docs/sun-type6. Precisa do wlmaker -28 e do windowmaker -29 do packages.
+docs/sun-type6. Precisa do big-wm-sun-type6, do wlmaker -28 e do
+windowmaker -29 do packages.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- Makefile                             |   9 +
+ Makefile                             |   6 +
  README.md                            |  34 +-
  data/GNUstep/Defaults/WindowMaker    |  27 ++
  data/app-keys.conf                   |  95 +++++
- data/udev/61-big-wm-sun-type6.hwdb   |  13 +
  data/wlmaker/Config.plist.in         |  48 ++-
- data/xorg/61-big-wm-sun-type6.conf   |  11 +
  docs/README.md                       |   3 +
  docs/guia-do-usuario.md              |  19 +
  docs/sun-type6/01-diagnostico.md     |  75 ++++
- docs/sun-type6/02-implementacao.md   | 180 ++++++++
- docs/sun-type6/03-validacao.md       | 234 +++++++++++
- pkgbuild/PKGBUILD                    |  23 +-
- pkgbuild/big-wm-session.install      |  30 ++
+ docs/sun-type6/02-implementacao.md   | 186 +++++++++
+ docs/sun-type6/03-validacao.md       | 247 +++++++++++
+ pkgbuild/PKGBUILD                    |  26 +-
  po/POTFILES                          |   2 +
  po/big-wm.pot                        | 307 +++++++++-----
  po/es.po                             | 313 ++++++++------
@@ -62,21 +61,18 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  session/lib/big-wm-send-key          | 123 ++++++
  tests/integration/idle.sh            |   7 +-
  tests/integration/lock-compositor.sh |   2 +-
- tests/run.sh                         |  25 +-
+ tests/run.sh                         |  23 +-
  tests/sun-type6/lock.sh              |  89 ++++
  tests/sun-type6/media.sh             | 158 ++++++++
- tests/sun-type6/profile.sh           | 309 ++++++++++++++
+ tests/sun-type6/profile.sh           | 300 ++++++++++++++
  welcome/big-wm-welcome               |   4 +-
  welcome/bigwmwelcome/ui.py           |  18 +-
  welcome/po/big-wm-welcome.pot        |   2 +-
- 36 files changed, 3292 insertions(+), 386 deletions(-)
+ 33 files changed, 3247 insertions(+), 385 deletions(-)
  create mode 100644 data/app-keys.conf
- create mode 100644 data/udev/61-big-wm-sun-type6.hwdb
- create mode 100644 data/xorg/61-big-wm-sun-type6.conf
  create mode 100644 docs/sun-type6/01-diagnostico.md
  create mode 100644 docs/sun-type6/02-implementacao.md
  create mode 100644 docs/sun-type6/03-validacao.md
- create mode 100644 pkgbuild/big-wm-session.install
  create mode 100755 session/bin/big-wm-app-key
  create mode 100755 session/bin/big-wm-keyboard
  create mode 100755 session/bin/big-wm-media
@@ -86,7 +82,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  create mode 100755 tests/sun-type6/profile.sh
 
 diff --git a/Makefile b/Makefile
-index efb103d..f891b7e 100644
+index efb103d..63b002c 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -44,6 +44,7 @@ SESSION_BIN = startbigwm big-wm-firstrun big-wm-session-ctl big-wm-open big-wm-n
@@ -105,17 +101,14 @@ index efb103d..f891b7e 100644
  	# Aplicativos de terceiros que falhavam calados nas sessões (HPLIP sem
  	# PyQt5, scrcpy sem aparelho, UxPlay sem Avahi/firewall): entradas de
  	# menu próprias (OnlyShowIn=WindowMaker;wlmaker) que chamam os wrappers;
-@@ -441,6 +443,13 @@ install-session: $(MIC_TRAY)
+@@ -441,6 +443,10 @@ install-session: $(MIC_TRAY)
  	sed -f data/dunstrc-dark.sed data/dunstrc >$(DESTDIR)$(PKGDATADIR)/dunstrc-dark
  	chmod 644 $(DESTDIR)$(PKGDATADIR)/dunstrc-dark
  	$(INSTALL_DATA) data/picom.conf $(DESTDIR)$(PKGDATADIR)/picom.conf
 +	# Teclas especiais do Sun Type 6 USB e de outros teclados: o que cada uma
-+	# faz em cada aplicativo (as duas sessões), a lua que bloqueia em vez de
-+	# desligar (udev) e a tecla Compose só nele (Xorg).
++	# faz em cada aplicativo (as duas sessões). A lua que bloqueia em vez de
++	# desligar (udev) e a tecla Compose só nele (Xorg) vêm no big-wm-sun-type6.
 +	$(INSTALL_DATA) data/app-keys.conf $(DESTDIR)$(PKGDATADIR)/app-keys.conf
-+	$(INSTALL_DATA) data/udev/61-big-wm-sun-type6.hwdb $(DESTDIR)$(LIBDIR)/udev/hwdb.d/61-big-wm-sun-type6.hwdb
-+	$(INSTALL_DATA) data/xorg/61-big-wm-sun-type6.conf \
-+		$(DESTDIR)$(DATADIR)/X11/xorg.conf.d/61-big-wm-sun-type6.conf
  	$(INSTALL_DATA) data/fastfetch/ascii-art $(DESTDIR)$(PKGDATADIR)/fastfetch/ascii-art
  	$(INSTALL_DATA) data/fastfetch/config.jsonc $(DESTDIR)$(PKGDATADIR)/fastfetch/config.jsonc
  	$(INSTALL_DATA) data/identity/big-wm.conf $(DESTDIR)$(DATADIR)/desktop-identity/big-wm.conf
@@ -345,25 +338,6 @@ index 0000000..1400383
 +Paste = Ctrl+V
 +Find = Ctrl+F
 +Cut = Ctrl+X
-diff --git a/data/udev/61-big-wm-sun-type6.hwdb b/data/udev/61-big-wm-sun-type6.hwdb
-new file mode 100644
-index 0000000..88857a3
---- /dev/null
-+++ b/data/udev/61-big-wm-sun-type6.hwdb
-@@ -0,0 +1,13 @@
-+# SPDX-License-Identifier: GPL-2.0-or-later
-+#
-+# Sun Type 6 USB (0430:0005): a tecla da lua envia o código HID "Power"
-+# (7/66), que o kernel entrega como KEY_POWER. O logind a trata como o botão
-+# de energia e desliga o computador. Aqui ela vira KEY_COFFEE (a mesma
-+# KEY_SCREENLOCK), que o logind ignora e as sessões usam para bloquear a tela.
-+#
-+# Só este teclado: o botão do gabinete, a tampa e os outros teclados não
-+# mudam. Desfazer: um arquivo vazio de mesmo nome em /etc/udev/hwdb.d,
-+# recompilar o hwdb ("systemd-hwdb --usr update" no Arch e no Manjaro, onde
-+# ele fica em /usr) e reconectar o teclado.
-+evdev:input:b0003v0430p0005*
-+ KEYBOARD_KEY_70066=coffee
 diff --git a/data/wlmaker/Config.plist.in b/data/wlmaker/Config.plist.in
 index bb43ec9..d2c4fd9 100644
 --- a/data/wlmaker/Config.plist.in
@@ -433,23 +407,6 @@ index bb43ec9..d2c4fd9 100644
      };
  
      // Ampliação da tela (ações ZoomIn, ZoomOut e ZoomReset; os atalhos estão
-diff --git a/data/xorg/61-big-wm-sun-type6.conf b/data/xorg/61-big-wm-sun-type6.conf
-new file mode 100644
-index 0000000..e90a973
---- /dev/null
-+++ b/data/xorg/61-big-wm-sun-type6.conf
-@@ -0,0 +1,11 @@
-+# SPDX-License-Identifier: GPL-2.0-or-later
-+#
-+# Sun Type 6 USB na sessão X11: a tecla Compose compõe (Multi_key) e AltGr+4
-+# faz o euro, só neste teclado. O layout continua o do sistema (localectl).
-+# Na sessão Wayland, o mesmo está em Keyboard.Devices do Config.plist.
-+Section "InputClass"
-+	Identifier "Big WindowMaker: Sun Type 6 USB"
-+	MatchIsKeyboard "on"
-+	MatchUSBID "0430:0005"
-+	Option "XkbOptions" "compose:menu,eurosign:4"
-+EndSection
 diff --git a/docs/README.md b/docs/README.md
 index 1b1a889..5237bb4 100644
 --- a/docs/README.md
@@ -577,10 +534,10 @@ index 0000000..5e2e9a8
 +`~/.XCompose`.
 diff --git a/docs/sun-type6/02-implementacao.md b/docs/sun-type6/02-implementacao.md
 new file mode 100644
-index 0000000..38cb1df
+index 0000000..3e45d42
 --- /dev/null
 +++ b/docs/sun-type6/02-implementacao.md
-@@ -0,0 +1,180 @@
+@@ -0,0 +1,186 @@
 +# Sun Type 6 USB: implementação
 +
 +Nada residente foi acrescentado. Cada tecla é atendida por quem já a recebe:
@@ -599,11 +556,16 @@ index 0000000..38cb1df
 +
 +## Peças
 +
++O `big-wm-sun-type6` é o pacote do repositório
++[keyboard-sun-microsystem-model-type-6](https://github.com/big-windowmaker/keyboard-sun-microsystem-model-type-6):
++serve em qualquer Arch ou Manjaro, e o `big-wm-session` depende dele. Os
++outros arquivos são do big-wm.
++
 +| Arquivo | Pacote | Papel |
 +|---|---|---|
-+| `data/udev/61-big-wm-sun-type6.hwdb` | big-wm-session | `70066` vira `coffee`, só no `b0003v0430p0005` |
-+| `pkgbuild/big-wm-session.install` | big-wm-session | Recompila o hwdb no `/usr` (como o hook do systemd) e relê só os eventos do `0430:0005` já conectado, para valer sem reiniciar |
-+| `data/xorg/61-big-wm-sun-type6.conf` | big-wm-session | X11: `compose:menu,eurosign:4` só neste teclado |
++| `data/udev/61-big-wm-sun-type6.hwdb` | big-wm-sun-type6 | `70066` vira `coffee`, só no `b0003v0430p0005` |
++| `pkgbuild/big-wm-sun-type6.install` | big-wm-sun-type6 | Recompila o hwdb no `/usr` (como o hook do systemd) e relê só os eventos do `0430:0005` já conectado, para valer sem reiniciar; ao remover, faz o mesmo e avisa que a lua volta a desligar |
++| `data/xorg/61-big-wm-sun-type6.conf` | big-wm-sun-type6 | X11: `compose:menu,eurosign:4` só neste teclado |
 +| `data/app-keys.conf` | big-wm-session | O que cada tecla faz em cada aplicativo, nas duas sessões |
 +| `session/bin/big-wm-app-key` | big-wm-session | X11: digita o atalho da regra (xdotool) |
 +| `session/lib/big-wm-send-key` | big-wm-session | X11: `native` entrega a tecla à janela por `XSendEvent` |
@@ -727,6 +689,7 @@ index 0000000..38cb1df
 +| O quê | Como |
 +|---|---|
 +| Na conta | `big-wm-keyboard undo` (tira só o que foi posto) |
++| O pacote, fora do Big WindowMaker | `sudo pacman -R big-wm-sun-type6` (no Big WindowMaker o `big-wm-session` depende dele; use as linhas de baixo). **A tecla volta a desligar o computador.** |
 +| A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb --usr update` e reconectar o teclado. **A tecla volta a desligar o computador.** |
 +| Compose no X11 | `NoExtract = usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` no `/etc/pacman.conf` e `sudo rm /usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf`. Sem o arquivo, a sessão também não põe as opções. Um `InputClass` em `/etc/X11/xorg.conf.d` não serve: o Xorg lê o `/usr/share` depois. |
 +
@@ -751,8 +714,8 @@ index 0000000..38cb1df
 +- **X11, Sun conectado no meio da sessão:** o Xorg dá a ele só
 +  `compose:menu,eurosign:4`, sem as opções do `localectl` (como
 +  `grp:alt_shift_toggle`), até o próximo login. Quem usa opções no
-+  `localectl` pode repeti-las no `XkbOptions` de uma cópia do
-+  `61-big-wm-sun-type6.conf`.
++  `localectl` deve entrar de novo depois de conectar o teclado (uma cópia do
++  arquivo em `/etc` não adianta: o Xorg lê o `/usr/share` depois).
 +- **Copy e Paste num terminal** só usam Ctrl+Shift nos terminais da seção
 +  `[terminal]`. Num terminal que não está lá, Copy envia Ctrl+C: acrescente o
 +  nome dele num `match` do arquivo do usuário.
@@ -763,10 +726,10 @@ index 0000000..38cb1df
 +  instalado, não faz nada.
 diff --git a/docs/sun-type6/03-validacao.md b/docs/sun-type6/03-validacao.md
 new file mode 100644
-index 0000000..4fd66bb
+index 0000000..c317c4b
 --- /dev/null
 +++ b/docs/sun-type6/03-validacao.md
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,247 @@
 +# Sun Type 6 USB: validação
 +
 +Dezembro de 2026. O que foi testado, como, e o que ainda depende das mãos no
@@ -885,7 +848,7 @@ index 0000000..4fd66bb
 +
 +| Conjunto | Resultado |
 +|---|---|
-+| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 70 verificações, todas certas (eram 10, 26 e 56 antes das revisões) |
++| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 65 verificações, todas certas (eram 10, 26 e 56 antes das revisões; as da lua e do `.install` passaram para o `tests/run.sh` do `big-wm-sun-type6`) |
 +| `tests/run.sh` inteiro | 91 certas e 1 falha, corrigida em seguida |
 +| ShellCheck, lint de textos, catálogos | Sem erros |
 +
@@ -913,7 +876,7 @@ index 0000000..4fd66bb
 +| `big-wm-app-key` e `AppKey` | Uma seção `[terminal]` do usuário com `match` próprio apagava os padrões do sistema: o Copiar do foot virava Ctrl+C | Os `match` de todos os arquivos somam | sim, nos dois |
 +| `big-wm-app-key` | `; comentário` no fim da linha entrava no valor | Cortado, como no wlmaker | sim |
 +| `big-wm-app-key` | `native` sem janela em foco chamava o xdotool sem janela | Sai sem fazer nada | não |
-+| `big-wm-session.install` | O `systemd-hwdb update` rodava uma vez por teclado | Uma vez só | não |
++| `.install` da lua | O `systemd-hwdb update` rodava uma vez por teclado | Uma vez só | sim (no `big-wm-sun-type6`) |
 +| `AppKey` | Os modificadores eram sempre as teclas da esquerda: com `ctrl:swapcaps` o Ctrl+C saía como Caps+C | As teclas vêm do mapa | sim |
 +| `AppKey` | Com um layout sem letras latinas em uso, os atalhos não saíam | A letra vem de outro layout | sim |
 +| `AppKey` | Padrão com mais de 127 letras era ignorado; falta de memória deixava uma regra pela metade | Sem limite; a regra incompleta é descartada | sim, o padrão longo |
@@ -934,7 +897,7 @@ index 0000000..4fd66bb
 +
 +| Onde | Problema | Correção | Teste |
 +|---|---|---|---|
-+| `big-wm-session.install` | `systemd-hwdb update` gravava `/etc/udev/hwdb.bin`, que passa a valer no lugar do `/usr/lib/udev/hwdb.bin` e esconde para sempre as atualizações do hwdb do sistema | `systemd-hwdb --usr update`, como o hook do systemd | sim |
++| `.install` da lua | `systemd-hwdb update` gravava `/etc/udev/hwdb.bin`, que passa a valer no lugar do `/usr/lib/udev/hwdb.bin` e esconde as mudanças do hwdb até o boot seguinte | `systemd-hwdb --usr update`, como o hook do systemd | sim |
 +| `big-wm-app-key` | `native` no X11: o xdotool usa o XTEST com a janela em foco, o atalho do Window Maker pegava a tecla de novo e chamava o script sem fim | `big-wm-send-key`, por `XSendEvent` | sim, também num X de verdade |
 +| `big-wm-keyboard undo` | Tirava atalhos iguais ao padrão que o usuário já tinha e punha os comandos de volume antigos mesmo onde não existiam | O `apply` anota o que pôs; o `undo` tira só isso | sim |
 +| `big-wm-keyboard` | Um dicionário fechado na mesma linha da última entrada (`{"Logo+L" = LockScreen}`) fazia o script cair; um arquivo sem permissão de gravação também | Ordem estável das edições; o erro vira uma linha no diário | sim |
@@ -954,7 +917,7 @@ index 0000000..4fd66bb
 +| `app_keys` (teste) | O teste do Chromium falhava com `/tmp` sem execução | Usa o `TMPDIR` e pula esse caso se não puder executar | conferido num `/tmp` noexec |
 +| `CommandKeys` | Depois do `xmodmap`, as teclas ficavam nos códigos antigos; com autorrepetição lenta (mais de 2 s) o modo Press rodava duas vezes; uma soltura perdida engolia o toque seguinte por 2 s | Os códigos seguem o `XkbMapNotify`; o limite vem da autorrepetição do servidor | teste isolado, fora do Window Maker |
 +| `CommandKeys` | A mensagem do commit dizia que todos os códigos da tecla eram capturados | Até quatro, os da tecla sem Shift no primeiro grupo | não se aplica |
-+| Documentação | Desfazer a Compose com uma `InputClass` em `/etc` não funciona (o Xorg lê o `/usr/share` depois); desfazer a lua falhava para quem instalou pelo `standalone/`; Props, Help e Copy prometiam mais do que fazem | Receitas e textos corrigidos | não se aplica |
++| Documentação | Desfazer a Compose com uma `InputClass` em `/etc` não funciona (o Xorg lê o `/usr/share` depois); desfazer a lua falhava para quem a instalou à mão; Props, Help e Copy prometiam mais do que fazem | Receitas e textos corrigidos | não se aplica |
 +| CI | Um ShellCheck mais novo reprovava linhas antigas do big-wm, e o build dependia do `check`, então nunca rodava | Só reprovam avisos que o patch traz; os jobs são independentes; a suíte inteira do big-wm roda com o patch. Ela achou ainda quatro avisos do ShellCheck 0.12 no código novo e um no antigo (`tests/integration/lock-compositor.sh`), todos corrigidos | no próprio CI |
 +| Window Maker | O log do CI mostrou sete avisos do compilador no código antigo: uma gravidade desconhecida nas dicas da janela (`WM_NORMAL_HINTS`, que vem do programa) deixava a posição da janela sem valor; com a glibc nova, seis lugares guardavam o `strchr()` de uma string `const`, e um deles (`FindImage()`) escrevia nela | Patch 0040: a gravidade desconhecida vale como `StaticGravity`, o `FindImage()` usa uma cópia e os outros guardam um ponteiro `const` | no próprio CI, sem nenhum aviso |
 +
@@ -967,14 +930,27 @@ index 0000000..4fd66bb
 +compilador só na sintaxe, sem aviso novo, e a compilação com os testes fica
 +para o CI.
 +
++### Pacote próprio
++
++A lua e a Compose saíram do `big-wm-session` para o pacote
++`big-wm-sun-type6`, deste repositório (`pkgbuild/PKGBUILD`, o mesmo da receita
++do packages): servem também fora do Big WindowMaker, como os outros projetos
++com repositório e pacote próprios. O `big-wm-session` depende dele.
++
++| O quê | Resultado |
++|---|---|
++| `tests/run.sh` do pacote (o `check()`) | 25 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
++| Testes contra versões quebradas | O `.install` sem `--usr`, relendo todo teclado da Sun ou só o primeiro evento do Sun Type 6, e o hwdb casando qualquer produto da Sun: todos reprovam. A primeira versão do teste deixava passar o segundo caso, e ganhou um Sun de outro modelo |
++| `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install` |
++
 +## Roteiro com o teclado
 +
 +Leva poucos minutos. Faça na ordem: o passo 2 garante que a lua não desliga
 +nada antes de ela ser apertada. Os códigos das teclas já foram conferidos.
 +
-+1. Salve seu trabalho. Instale os pacotes novos (`wlmaker`, `windowmaker` e os
-+   do `big-wm`) e o `ddcutil`, que o brilho de um monitor externo exige. Saia
-+   da sessão e entre de novo.
++1. Salve seu trabalho. Instale os pacotes novos (`big-wm-sun-type6`,
++   `wlmaker`, `windowmaker` e os do `big-wm`) e o `ddcutil`, que o brilho de
++   um monitor externo exige. Saia da sessão e entre de novo.
 +2. Rode `big-wm-keyboard`. **Só continue se aparecer "Tecla da lua:
 +   bloqueia a tela".** Se não aparecer, desconecte o teclado, conecte e rode de novo.
 +3. Aperte a lua curta, longa e com Shift. Depois aperte-a com a tela já
@@ -1002,18 +978,10 @@ index 0000000..4fd66bb
 +| 8, luzes | | | |
 +| 9, reconexão e suspensão | | | |
 diff --git a/pkgbuild/PKGBUILD b/pkgbuild/PKGBUILD
-index 7d6f188..a9b9c9f 100644
+index 7d6f188..a3cca03 100644
 --- a/pkgbuild/PKGBUILD
 +++ b/pkgbuild/PKGBUILD
-@@ -76,6 +76,7 @@ package_big-wm-session() {
- 	# editar, e o pacman não sobrescreve a edição.
- 	backup=('etc/xdg/windowmaker-mimeapps.list' 'etc/xdg/wlmaker-mimeapps.list'
- 	        'etc/xdg/windowmaker-xdg-terminals.list' 'etc/xdg/wlmaker-xdg-terminals.list')
-+	install=big-wm-session.install
- 	depends=(
- 		'big-wm-themes'
- 		# Sacudir o mouse para achar o ponteiro (menu Configurações); a mesma
-@@ -96,8 +97,11 @@ package_big-wm-session() {
+@@ -96,8 +96,15 @@ package_big-wm-session() {
  		# 0.6.0: Preferências > Rolagem com os monitores juntos e os atalhos do niri
  		'wmake-zones>=0.6.0'
  		# 12: dockapp acoplado inicia com a sessão; dicas do Motif mudadas
@@ -1024,10 +992,14 @@ index 7d6f188..a9b9c9f 100644
 +		'windowmaker>=0.96.0.r130.g558e67f-29'
 +		# big-wm-app-key: Copiar, Colar, Desfazer... do Sun Type 6 no X11
 +		'xdotool'
++		# Sun Type 6 USB: a lua bloqueia em vez de desligar (hwdb) e a Compose
++		# só nele no X11 (repositório e pacote próprios:
++		# keyboard-sun-microsystem-model-type-6)
++		'big-wm-sun-type6'
  		'bash' 'dbus' 'systemd' 'gtk3' 'xdg-utils' 'xdg-user-dirs' 'xorg-setxkbmap'
  		'xdg-desktop-portal-gtk' 'xdg-terminal-exec' 'libnotify'
  		'xsettingsd' # tema GTK claro/escuro ao vivo (XSETTINGS) na sessão X11
-@@ -177,7 +181,9 @@ package_big-wm-session() {
+@@ -177,7 +184,9 @@ package_big-wm-session() {
  		'picom: sombras e transições suaves (compositor X11)'
  		'qrencode: Área de transferência > Código QR (feito no computador, sem rede)'
  		'gtksourceview4: Área de transferência > Editar com cores de sintaxe'
@@ -1038,7 +1010,7 @@ index 7d6f188..a9b9c9f 100644
  		'xf86-video-intel: placas Intel Gen4 (GMA X3000/4500) sem travar a GPU (big-wm-intel-gen4)'
  		# Menu Configurações (big-wm-menu-migrate: cada item entra num menu
  		# existente só com o programa instalado)
-@@ -197,7 +203,7 @@ package_big-wm-session() {
+@@ -197,7 +206,7 @@ package_big-wm-session() {
  		'ashyterm: terminal padrão (Ctrl+Alt+T, Abrir terminal aqui no Thunar)'
  		'network-manager-applet: rede na bandeja'
  		'bigsound: filtro de ruído do microfone na bandeja (big-wm-mic-tray)'
@@ -1047,7 +1019,7 @@ index 7d6f188..a9b9c9f 100644
  		'python-pyqt5: janelas do HP Device Manager e do HP Scan (HPLIP)'
  		'scrcpy: espelhar e controlar Android (big-wm-scrcpy)'
  		'uxplay: Receptor AirPlay (big-wm-airplay)'
-@@ -272,8 +278,10 @@ package_big-wm-wayland() {
+@@ -272,8 +281,10 @@ package_big-wm-wayland() {
  		# monitor volta com a tela bloqueada (0188); r96-16: os comandos
  		# overview, workspace e column dos atalhos da Rolagem (0191-0208);
  		# r96-17: a chave Monitors do wmake-zones 0.6.0 (0210); r96-19:
@@ -1060,7 +1032,7 @@ index 7d6f188..a9b9c9f 100644
  		# startbigwm-wayland, big-wm-dockapps e os atalhos de wayland-bin
  		'bash'
  		# Tela de bloqueio OPENSTEP (ext-session-lock); swaylock de reserva.
-@@ -297,10 +305,7 @@ package_big-wm-wayland() {
+@@ -297,10 +308,7 @@ package_big-wm-wayland() {
  		'wl-clipboard'
  	)
  	optdepends=(
@@ -1071,42 +1043,6 @@ index 7d6f188..a9b9c9f 100644
  		'xorg-xprop: Forçar o fechamento (Ctrl+Alt+Esc) de janelas do XWayland'
  	)
  
-diff --git a/pkgbuild/big-wm-session.install b/pkgbuild/big-wm-session.install
-new file mode 100644
-index 0000000..bdc2381
---- /dev/null
-+++ b/pkgbuild/big-wm-session.install
-@@ -0,0 +1,30 @@
-+# shellcheck shell=bash
-+# A lua do Sun Type 6 USB (61-big-wm-sun-type6.hwdb): o hook do systemd
-+# recompila o hwdb só no fim da transação, e um teclado já conectado só muda
-+# ao ser relido. Com o Sun conectado, recompila aqui e relê só os eventos
-+# dele; nenhum outro dispositivo é tocado. O --usr grava o mesmo
-+# /usr/lib/udev/hwdb.bin do hook: sem ele, um /etc/udev/hwdb.bin novo
-+# valeria no lugar dele, e o systemd só o refaz no boot seguinte.
-+_sun_type6() {
-+	local event found=()
-+	[ -x /usr/bin/udevadm ] || return 0
-+	for event in /sys/class/input/event*; do
-+		[ "$(cat "$event/device/id/vendor" 2>/dev/null)" = 0430 ] &&
-+			[ "$(cat "$event/device/id/product" 2>/dev/null)" = 0005 ] &&
-+			found+=("$event")
-+	done
-+	[ "${#found[@]}" -gt 0 ] || return 0
-+	systemd-hwdb --usr update 2>/dev/null
-+	for event in "${found[@]}"; do
-+		udevadm trigger --action=change "$event" 2>/dev/null
-+	done
-+	return 0
-+}
-+
-+post_install() {
-+	_sun_type6
-+}
-+
-+post_upgrade() {
-+	_sun_type6
-+}
 diff --git a/po/POTFILES b/po/POTFILES
 index cd1b5a8..52f64a6 100644
 --- a/po/POTFILES
@@ -4532,7 +4468,7 @@ index 88d7d0f..719faae 100755
  # Aparência do xterm (terminal de reserva) e, por cima, os recursos do
  # usuário (~/.Xresources), que valem mais.
 diff --git a/session/lib/big-wm-keyboard.sh b/session/lib/big-wm-keyboard.sh
-index 4e37a55..b420f1f 100644
+index 4e37a55..c582eb2 100644
 --- a/session/lib/big-wm-keyboard.sh
 +++ b/session/lib/big-wm-keyboard.sh
 @@ -39,3 +39,39 @@ big_wm_keyboard() {
@@ -4543,10 +4479,10 @@ index 4e37a55..b420f1f 100644
 +# Sessão X11: aplica o layout do sistema (layout, modelo, variante e opções),
 +# se o servidor ainda não está com ele. O setxkbmap vale para todos os
 +# teclados e apagaria as opções que o Xorg deu a um só
-+# (61-big-wm-sun-type6.conf); e as do Xorg tiram desse teclado as do
-+# localectl. Nos dois casos o Sun Type 6 USB (0430:0005) recebe de novo as
-+# do sistema mais as dele, com o xinput instalado, enquanto o arquivo do Xorg
-+# existir (apagá-lo desfaz as duas coisas).
++# (61-big-wm-sun-type6.conf, do big-wm-sun-type6); e as do Xorg tiram desse
++# teclado as do localectl. Nos dois casos o Sun Type 6 USB (0430:0005) recebe
++# de novo as do sistema mais as dele, com o xinput instalado, enquanto o
++# arquivo do Xorg existir (apagá-lo desfaz as duas coisas).
 +_big_wm_xkb_options() { # "a,b" -> lista ordenada, sem repetidas
 +	local list=()
 +	IFS=, read -ra list <<<"${1//[[:space:]]/,}"
@@ -4746,7 +4682,7 @@ index 2c89500..971c4dd 100755
  		wait "$xs"
  		status=$?
 diff --git a/tests/run.sh b/tests/run.sh
-index 7c497f1..c0f8584 100755
+index 7c497f1..5e950f4 100755
 --- a/tests/run.sh
 +++ b/tests/run.sh
 @@ -48,7 +48,7 @@ if command -v shellcheck >/dev/null; then
@@ -4767,15 +4703,6 @@ index 7c497f1..c0f8584 100755
  	tests/integration/*.py tests/perf/*.py tests/apps.py; do
  	python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$f" ||
  		fail "sintaxe: $f"
-@@ -108,7 +108,7 @@ if make -s install DESTDIR="$destdir" >/dev/null; then
- 	# catálogos deste checkout.
- 	export BIGWM_LOCALEDIR=$destdir/usr/share/locale
- 	[ -s "$BIGWM_LOCALEDIR/pt_BR/LC_MESSAGES/big-wm.mo" ] || fail "make install: sem o big-wm.mo do pt_BR"
--	allowed='^/(usr/bin/(startbigwm|startbigwm-wayland|big-wm-[a-z-]+|grub-resolucao)$|usr/lib/systemd/system/big-wm-(grub-resolucao|intel-gen4)\.service$|usr/lib/big-wm/|usr/lib/qt6/qml/kvantum/qmldir$|usr/lib/systemd/user/(big-wm-|(app-[^/]+@autostart|sync-gnome-theme-to-qt|pamac-tray|dunst)\.service\.d/big-wm\.conf$)|etc/xdg/autostart/big-wm-|etc/ufw/applications\.d/big-wm-uxplay$|etc/xdg/(windowmaker|wlmaker)-(mimeapps|xdg-terminals)\.list$|usr/share/(big-wm/|desktop-identity/big-wm\.conf$|xfce4/helpers/big-wm-terminal\.desktop$|backgrounds/big-wm/|icons/hicolor/[a-z0-9]+/apps/big-wm(-tabbed-dock)?\.(png|svg)$|themes/BigWindowMaker/|icons/BigWindowMaker/|slick-greeter/badges/big-wm(-wayland)?\.svg$|xsessions/big-wm|wayland-sessions/big-wm|xdg-desktop-portal/(windowmaker|wlmaker)-portals\.conf|wlmaker/icons/big-wm-|WindowMaker/(Themes|Styles|Icons)/|plymouth/themes/big-wm/|libalpm/(hooks/(80-plymouth-theme-big-wm-(antes|depois)|big-wm-name|big-wm-display-manager|big-wm-blender-hip)\.hook|scripts/(plymouth-theme-big-wm|big-wm-name|big-wm-display-manager|big-wm-blender-hip))$|applications/(big-wm-tabbed-dock-preferences|org\.communitybig\.BigWindowMaker\.About|org\.bigwindowmaker\.(Scrcpy|AirPlay|HPDeviceManager|HPScan|Launcher|Clipboard|LockSettings))\.desktop$|locale/[A-Za-z_@]+/LC_MESSAGES/big-wm(-tabbed-dock)?\.mo$)|boot/grub/themes/big-wm/)'
-+	allowed='^/(usr/bin/(startbigwm|startbigwm-wayland|big-wm-[a-z-]+|grub-resolucao)$|usr/lib/systemd/system/big-wm-(grub-resolucao|intel-gen4)\.service$|usr/lib/big-wm/|usr/lib/qt6/qml/kvantum/qmldir$|usr/lib/systemd/user/(big-wm-|(app-[^/]+@autostart|sync-gnome-theme-to-qt|pamac-tray|dunst)\.service\.d/big-wm\.conf$)|etc/xdg/autostart/big-wm-|etc/ufw/applications\.d/big-wm-uxplay$|usr/lib/udev/hwdb\.d/61-big-wm-sun-type6\.hwdb$|usr/share/X11/xorg\.conf\.d/61-big-wm-sun-type6\.conf$|etc/xdg/(windowmaker|wlmaker)-(mimeapps|xdg-terminals)\.list$|usr/share/(big-wm/|desktop-identity/big-wm\.conf$|xfce4/helpers/big-wm-terminal\.desktop$|backgrounds/big-wm/|icons/hicolor/[a-z0-9]+/apps/big-wm(-tabbed-dock)?\.(png|svg)$|themes/BigWindowMaker/|icons/BigWindowMaker/|slick-greeter/badges/big-wm(-wayland)?\.svg$|xsessions/big-wm|wayland-sessions/big-wm|xdg-desktop-portal/(windowmaker|wlmaker)-portals\.conf|wlmaker/icons/big-wm-|WindowMaker/(Themes|Styles|Icons)/|plymouth/themes/big-wm/|libalpm/(hooks/(80-plymouth-theme-big-wm-(antes|depois)|big-wm-name|big-wm-display-manager|big-wm-blender-hip)\.hook|scripts/(plymouth-theme-big-wm|big-wm-name|big-wm-display-manager|big-wm-blender-hip))$|applications/(big-wm-tabbed-dock-preferences|org\.communitybig\.BigWindowMaker\.About|org\.bigwindowmaker\.(Scrcpy|AirPlay|HPDeviceManager|HPScan|Launcher|Clipboard|LockSettings))\.desktop$|locale/[A-Za-z_@]+/LC_MESSAGES/big-wm(-tabbed-dock)?\.mo$)|boot/grub/themes/big-wm/)'
- 	while IFS= read -r path; do
- 		rel=${path#"$destdir"}
- 		[[ $rel =~ $allowed ]] || fail "arquivo instalado fora dos caminhos permitidos: $rel"
 @@ -209,7 +209,7 @@ sys.stdout.buffer.write(bytes(e))' "$2" >"$d/edid"
  	fi
  }
@@ -5091,17 +5018,17 @@ index 0000000..4979373
 +exit "$status"
 diff --git a/tests/sun-type6/profile.sh b/tests/sun-type6/profile.sh
 new file mode 100755
-index 0000000..d9b3c2e
+index 0000000..e29d472
 --- /dev/null
 +++ b/tests/sun-type6/profile.sh
-@@ -0,0 +1,309 @@
+@@ -0,0 +1,300 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
 +# big-wm-keyboard num perfil que já existia: entra uma vez, guarda cópia,
 +# respeita o que o usuário mudou, o undo devolve os arquivos iguais e um
 +# wlmaker sem as ações novas não recebe nenhuma. Também as regras por
-+# aplicativo, o hwdb da lua e o layout do X11.
++# aplicativo e o layout do X11.
 +#
 +#   tests/sun-type6/profile.sh     na raiz do repositório; sai com 1 se falhar
 +
@@ -5359,21 +5286,10 @@ index 0000000..d9b3c2e
 +	check "big-wm-send-key no X: aperta e solta, sintético" "$got" "0 2:1:XF86Copy 3:1:XF86Copy"
 +fi
 +
-+# A lua: só o Sun Type 6 USB, só a tecla dela.
-+if command -v systemd-hwdb >/dev/null; then
-+	mkdir -p "$tmp/root/usr/lib/udev/hwdb.d" "$tmp/root/etc/udev"
-+	cp data/udev/61-big-wm-sun-type6.hwdb "$tmp/root/usr/lib/udev/hwdb.d/"
-+	systemd-hwdb --root="$tmp/root" --strict update
-+	query() { systemd-hwdb --root="$tmp/root" query "$1" | tr '\n' ' '; }
-+	check "hwdb: o Sun Type 6" "$(query evdev:input:b0003v0430p0005e0110-e0,1,4,11,14)" "KEYBOARD_KEY_70066=coffee "
-+	for id in b0003v0430p00A2 b0003v046DpC31C b0019v0000p0001 b0011v0001p0001; do
-+		check "hwdb: $id fica como está" "$(query "evdev:input:${id}e0110-e0,1")" ""
-+	done
-+fi
-+# O .install recompila no /usr, como o hook do systemd: um /etc/udev/hwdb.bin
-+# esconderia as atualizações seguintes do hwdb.
-+check "install: hwdb no /usr" \
-+	"$(grep -c 'systemd-hwdb --usr update' pkgbuild/big-wm-session.install)|$(grep -c 'systemd-hwdb update' pkgbuild/big-wm-session.install)" "1|0"
++# A lua (hwdb) e a Compose do X11 só no Sun vêm no pacote big-wm-sun-type6
++# (repositório keyboard-sun-microsystem-model-type-6), com os testes deles.
++check "PKGBUILD: o big-wm-session depende do big-wm-sun-type6" \
++	"$(grep -c "^		'big-wm-sun-type6'\$" pkgbuild/PKGBUILD)" 1
 +
 +# Layout do X11: o global só quando o servidor está com outro.
 +mkdir -p "$tmp/x"
@@ -5384,10 +5300,12 @@ index 0000000..d9b3c2e
 +# shellcheck disable=SC2016
 +printf '#!/bin/sh\nprintf "   X11 Layout: us\\n  X11 Variant: intl\\n$OPTS"\n' >"$tmp/x/localectl"
 +chmod +x "$tmp"/x/*
++# O arquivo do Xorg do big-wm-sun-type6: só a existência conta.
++: >"$tmp/xorg-sun.conf"
 +x11() { # layout variante opções-do-localectl [opções-do-servidor [modelo-do-servidor]]
 +	: >"$tmp/log"
 +	NOW_L=$1 NOW_V=$2 OPTS=$3 NOW_O=${4:-} NOW_M=${5:-} LOG=$tmp/log PATH=$tmp/x:$PATH \
-+		BIGWM_XORG_SUN=${xorg_sun-$PWD/data/xorg/61-big-wm-sun-type6.conf} bash -c '. session/lib/big-wm-keyboard.sh; big_wm_keyboard_x11'
++		BIGWM_XORG_SUN=${xorg_sun-$tmp/xorg-sun.conf} bash -c '. session/lib/big-wm-keyboard.sh; big_wm_keyboard_x11'
 +	tr '\n' '|' <"$tmp/log"
 +}
 +check "X11: servidor já com o layout: nada muda" "$(x11 us intl '')" ""

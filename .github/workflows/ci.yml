@@ -1,5 +1,6 @@
 # Confere os patches contra o main do big-wm e do packages (tools/check.sh),
-# roda a suíte inteira do big-wm com o patch e o empacota, e compila o
+# compila o pacote big-wm-sun-type6 e o instala e remove num contêiner, roda
+# a suíte inteira do big-wm com o patch e o empacota, e compila o
 # windowmaker e o wlmaker com os deles, pelo mesmo script do CI do packages.
 # Os jobs são independentes: uma falha num não esconde o resultado dos
 # outros. Não usa segredos e não publica nada.
@@ -33,7 +34,7 @@ jobs:
           # espelho que trava ali derruba a transação. Repetir sai barato.
           for attempt in 1 2 3; do
             pacman -Syu --noconfirm --needed base-devel git shellcheck gettext python \
-              procps-ng util-linux systemd \
+              procps-ng util-linux systemd xkeyboard-config \
               && break
             if [ "$attempt" -eq 3 ]; then
               echo "::error::pacman falhou em 3 tentativas"
@@ -52,12 +53,117 @@ jobs:
 
       - name: ShellCheck deste repositório
         # UTF-8: no locale C o shellcheck aborta ao citar uma linha com acento.
-        run: LC_ALL=C.UTF-8 shellcheck -x -P SCRIPTDIR tools/*.sh
+        run: |
+          LC_ALL=C.UTF-8 shellcheck -x -P SCRIPTDIR/.. tools/*.sh tests/run.sh
+          LC_ALL=C.UTF-8 shellcheck -s bash pkgbuild/big-wm-sun-type6.install
 
       - name: tools/check.sh
         run: |
           chown -R builder: "$GITHUB_WORKSPACE"
           su builder -c tools/check.sh
+
+  package:
+    name: Pacote big-wm-sun-type6
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      # O mesmo do CI do packages (ci/build-package.sh).
+      image: docker.io/manjarolinux/base@sha256:bbf1f1d746f28e138eea610e140d2f28cbb5b7c5da2fbff034b883527aa604e9
+    steps:
+      - name: Preparar ambiente
+        run: |
+          if [ ! -f /etc/pacman.d/gnupg/trustdb.gpg ]; then
+            pacman-key --init
+            pacman-key --populate archlinux manjaro
+          fi
+          # As dependências do PKGBUILD (systemd, git, xkeyboard-config,
+          # shellcheck) e o namcap.
+          for attempt in 1 2 3; do
+            pacman -Syu --noconfirm --needed base-devel git namcap systemd xkeyboard-config shellcheck \
+              && break
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::pacman falhou em 3 tentativas"
+              exit 1
+            fi
+            sleep 20
+          done
+          id builder >/dev/null 2>&1 || useradd -m builder
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: makepkg (com check) e namcap
+        run: |
+          chown -R builder: "$GITHUB_WORKSPACE"
+          # O commit deste push, não a tag: o PKGBUILD é o que vai ser marcado.
+          su builder -c 'cd pkgbuild &&
+            BWMSUN_SOURCE="git+file://$PWD/..#commit=$(git rev-parse HEAD)" makepkg --noconfirm --cleanbuild'
+          su builder -c 'cd pkgbuild && namcap PKGBUILD && namcap ./*.pkg.tar.zst' | tee namcap.txt
+          if grep -q ' E: ' namcap.txt; then
+            echo "::error::namcap achou erros"
+            exit 1
+          fi
+
+      - name: Instalar, conferir e remover
+        run: |
+          query() { systemd-hwdb query 'evdev:input:b0003v0430p0005e0110-e0,1,4,11,14'; }
+          fail() { echo "::error::$*"; exit 1; }
+          pacman -U --noconfirm pkgbuild/big-wm-sun-type6-*.pkg.tar.zst
+          # O hook do systemd recompila o /usr/lib/udev/hwdb.bin; nada em /etc.
+          [ "$(query)" = KEYBOARD_KEY_70066=coffee ] || fail "a lua não está no hwdb: $(query)"
+          [ ! -e /etc/udev/hwdb.bin ] || fail "um /etc/udev/hwdb.bin apareceu"
+          pacman -Ql big-wm-sun-type6
+          [ -f /usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf ] || fail "sem o arquivo do Xorg"
+          pacman -R --noconfirm big-wm-sun-type6 2>&1 | tee remove.log
+          grep -q 'volta a desligar o computador' remove.log || fail "a remoção não avisou da lua"
+          [ -z "$(query)" ] || fail "a lua ficou no hwdb depois da remoção: $(query)"
+          [ ! -e /etc/udev/hwdb.bin ] || fail "um /etc/udev/hwdb.bin apareceu"
+
+      - name: Vindo de um big-wm-session que tinha os arquivos
+        # Uma versão anterior dos patches punha o hwdb e o Xorg no
+        # big-wm-session. Sozinho, o big-wm-sun-type6 bate nos arquivos dele;
+        # numa transação só com o big-wm-session novo, os arquivos passam.
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+          for v in 1 2; do
+            mkdir -p "/tmp/session-$v"
+            {
+              echo 'pkgname=big-wm-session'
+              echo "pkgver=$v"
+              echo 'pkgrel=1'
+              echo "pkgdesc='big-wm-session de mentira, versão $v'"
+              echo 'arch=(any)'
+              echo 'license=(GPL-2.0-or-later)'
+              if [ "$v" = 1 ]; then
+                echo 'package() {'
+                echo '  install -Dm644 /dev/null "$pkgdir/usr/lib/udev/hwdb.d/61-big-wm-sun-type6.hwdb"'
+                echo '  install -Dm644 /dev/null "$pkgdir/usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf"'
+                echo '}'
+              else
+                echo 'depends=(big-wm-sun-type6)'
+                echo 'package() { :; }'
+              fi
+            } >"/tmp/session-$v/PKGBUILD"
+            chown -R builder: "/tmp/session-$v"
+            su builder -c "cd /tmp/session-$v && makepkg --noconfirm"
+          done
+          pacman -U --noconfirm /tmp/session-1/*.pkg.tar.zst
+          if pacman -U --noconfirm pkgbuild/big-wm-sun-type6-*.pkg.tar.zst; then
+            fail "instalou por cima dos arquivos do big-wm-session antigo"
+          fi
+          pacman -U --noconfirm /tmp/session-2/*.pkg.tar.zst pkgbuild/big-wm-sun-type6-*.pkg.tar.zst
+          [ "$(pacman -Qqo /usr/lib/udev/hwdb.d/61-big-wm-sun-type6.hwdb)" = big-wm-sun-type6 ] ||
+            fail "o hwdb não passou ao big-wm-sun-type6"
+          [ "$(systemd-hwdb query 'evdev:input:b0003v0430p0005e0110-e0,1,4,11,14')" = KEYBOARD_KEY_70066=coffee ] ||
+            fail "a lua não está no hwdb depois da troca"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-big-wm-sun-type6
+          path: pkgbuild/*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 30
 
   big-wm:
     name: big-wm (tests/run.sh e makepkg)

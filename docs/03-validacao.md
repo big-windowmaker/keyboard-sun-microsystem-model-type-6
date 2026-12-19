@@ -116,7 +116,7 @@ fora.
 
 | Conjunto | Resultado |
 |---|---|
-| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 70 verificações, todas certas (eram 10, 26 e 56 antes das revisões) |
+| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 65 verificações, todas certas (eram 10, 26 e 56 antes das revisões; as da lua e do `.install` passaram para o `tests/run.sh` do `big-wm-sun-type6`) |
 | `tests/run.sh` inteiro | 91 certas e 1 falha, corrigida em seguida |
 | ShellCheck, lint de textos, catálogos | Sem erros |
 
@@ -144,7 +144,7 @@ código antigo, e falhou.
 | `big-wm-app-key` e `AppKey` | Uma seção `[terminal]` do usuário com `match` próprio apagava os padrões do sistema: o Copiar do foot virava Ctrl+C | Os `match` de todos os arquivos somam | sim, nos dois |
 | `big-wm-app-key` | `; comentário` no fim da linha entrava no valor | Cortado, como no wlmaker | sim |
 | `big-wm-app-key` | `native` sem janela em foco chamava o xdotool sem janela | Sai sem fazer nada | não |
-| `big-wm-session.install` | O `systemd-hwdb update` rodava uma vez por teclado | Uma vez só | não |
+| `.install` da lua | O `systemd-hwdb update` rodava uma vez por teclado | Uma vez só | sim (no `big-wm-sun-type6`) |
 | `AppKey` | Os modificadores eram sempre as teclas da esquerda: com `ctrl:swapcaps` o Ctrl+C saía como Caps+C | As teclas vêm do mapa | sim |
 | `AppKey` | Com um layout sem letras latinas em uso, os atalhos não saíam | A letra vem de outro layout | sim |
 | `AppKey` | Padrão com mais de 127 letras era ignorado; falta de memória deixava uma regra pela metade | Sem limite; a regra incompleta é descartada | sim, o padrão longo |
@@ -165,7 +165,7 @@ rodado também contra o código anterior, e falhou.
 
 | Onde | Problema | Correção | Teste |
 |---|---|---|---|
-| `big-wm-session.install` | `systemd-hwdb update` gravava `/etc/udev/hwdb.bin`, que passa a valer no lugar do `/usr/lib/udev/hwdb.bin` e esconde para sempre as atualizações do hwdb do sistema | `systemd-hwdb --usr update`, como o hook do systemd | sim |
+| `.install` da lua | `systemd-hwdb update` gravava `/etc/udev/hwdb.bin`, que passa a valer no lugar do `/usr/lib/udev/hwdb.bin` e esconde as mudanças do hwdb até o boot seguinte | `systemd-hwdb --usr update`, como o hook do systemd | sim |
 | `big-wm-app-key` | `native` no X11: o xdotool usa o XTEST com a janela em foco, o atalho do Window Maker pegava a tecla de novo e chamava o script sem fim | `big-wm-send-key`, por `XSendEvent` | sim, também num X de verdade |
 | `big-wm-keyboard undo` | Tirava atalhos iguais ao padrão que o usuário já tinha e punha os comandos de volume antigos mesmo onde não existiam | O `apply` anota o que pôs; o `undo` tira só isso | sim |
 | `big-wm-keyboard` | Um dicionário fechado na mesma linha da última entrada (`{"Logo+L" = LockScreen}`) fazia o script cair; um arquivo sem permissão de gravação também | Ordem estável das edições; o erro vira uma linha no diário | sim |
@@ -185,7 +185,7 @@ rodado também contra o código anterior, e falhou.
 | `app_keys` (teste) | O teste do Chromium falhava com `/tmp` sem execução | Usa o `TMPDIR` e pula esse caso se não puder executar | conferido num `/tmp` noexec |
 | `CommandKeys` | Depois do `xmodmap`, as teclas ficavam nos códigos antigos; com autorrepetição lenta (mais de 2 s) o modo Press rodava duas vezes; uma soltura perdida engolia o toque seguinte por 2 s | Os códigos seguem o `XkbMapNotify`; o limite vem da autorrepetição do servidor | teste isolado, fora do Window Maker |
 | `CommandKeys` | A mensagem do commit dizia que todos os códigos da tecla eram capturados | Até quatro, os da tecla sem Shift no primeiro grupo | não se aplica |
-| Documentação | Desfazer a Compose com uma `InputClass` em `/etc` não funciona (o Xorg lê o `/usr/share` depois); desfazer a lua falhava para quem instalou pelo `standalone/`; Props, Help e Copy prometiam mais do que fazem | Receitas e textos corrigidos | não se aplica |
+| Documentação | Desfazer a Compose com uma `InputClass` em `/etc` não funciona (o Xorg lê o `/usr/share` depois); desfazer a lua falhava para quem a instalou à mão; Props, Help e Copy prometiam mais do que fazem | Receitas e textos corrigidos | não se aplica |
 | CI | Um ShellCheck mais novo reprovava linhas antigas do big-wm, e o build dependia do `check`, então nunca rodava | Só reprovam avisos que o patch traz; os jobs são independentes; a suíte inteira do big-wm roda com o patch. Ela achou ainda quatro avisos do ShellCheck 0.12 no código novo e um no antigo (`tests/integration/lock-compositor.sh`), todos corrigidos | no próprio CI |
 | Window Maker | O log do CI mostrou sete avisos do compilador no código antigo: uma gravidade desconhecida nas dicas da janela (`WM_NORMAL_HINTS`, que vem do programa) deixava a posição da janela sem valor; com a glibc nova, seis lugares guardavam o `strchr()` de uma string `const`, e um deles (`FindImage()`) escrevia nela | Patch 0040: a gravidade desconhecida vale como `StaticGravity`, o `FindImage()` usa uma cópia e os outros guardam um ponteiro `const` | no próprio CI, sem nenhum aviso |
 
@@ -198,14 +198,27 @@ pôde ser compilado aqui (falta o autoconf): os arquivos mudados passaram pelo
 compilador só na sintaxe, sem aviso novo, e a compilação com os testes fica
 para o CI.
 
+### Pacote próprio
+
+A lua e a Compose saíram do `big-wm-session` para o pacote
+`big-wm-sun-type6`, deste repositório (`pkgbuild/PKGBUILD`, o mesmo da receita
+do packages): servem também fora do Big WindowMaker, como os outros projetos
+com repositório e pacote próprios. O `big-wm-session` depende dele.
+
+| O quê | Resultado |
+|---|---|
+| `tests/run.sh` do pacote (o `check()`) | 25 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
+| Testes contra versões quebradas | O `.install` sem `--usr`, relendo todo teclado da Sun ou só o primeiro evento do Sun Type 6, e o hwdb casando qualquer produto da Sun: todos reprovam. A primeira versão do teste deixava passar o segundo caso, e ganhou um Sun de outro modelo |
+| `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install` |
+
 ## Roteiro com o teclado
 
 Leva poucos minutos. Faça na ordem: o passo 2 garante que a lua não desliga
 nada antes de ela ser apertada. Os códigos das teclas já foram conferidos.
 
-1. Salve seu trabalho. Instale os pacotes novos (`wlmaker`, `windowmaker` e os
-   do `big-wm`) e o `ddcutil`, que o brilho de um monitor externo exige. Saia
-   da sessão e entre de novo.
+1. Salve seu trabalho. Instale os pacotes novos (`big-wm-sun-type6`,
+   `wlmaker`, `windowmaker` e os do `big-wm`) e o `ddcutil`, que o brilho de
+   um monitor externo exige. Saia da sessão e entre de novo.
 2. Rode `big-wm-keyboard`. **Só continue se aparecer "Tecla da lua:
    bloqueia a tela".** Se não aparecer, desconecte o teclado, conecte e rode de novo.
 3. Aperte a lua curta, longa e com Shift. Depois aperte-a com a tela já

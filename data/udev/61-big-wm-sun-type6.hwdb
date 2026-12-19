@@ -6,8 +6,9 @@
 # KEY_SCREENLOCK), que o logind ignora e as sessões usam para bloquear a tela.
 #
 # Só este teclado: o botão do gabinete, a tampa e os outros teclados não
-# mudam. Desfazer: um arquivo vazio de mesmo nome em /etc/udev/hwdb.d,
-# recompilar o hwdb ("systemd-hwdb --usr update" no Arch e no Manjaro, onde
-# ele fica em /usr) e reconectar o teclado.
+# mudam. Desfazer sem remover o pacote big-wm-sun-type6: um arquivo vazio de
+# mesmo nome em /etc/udev/hwdb.d, recompilar o hwdb ("systemd-hwdb --usr
+# update" no Arch e no Manjaro, onde ele fica em /usr) e reconectar o
+# teclado.
 evdev:input:b0003v0430p0005*
  KEYBOARD_KEY_70066=coffee

@@ -16,11 +16,16 @@ flowchart LR
 
 ## Peças
 
+O `big-wm-sun-type6` é o pacote do repositório
+[keyboard-sun-microsystem-model-type-6](https://github.com/big-windowmaker/keyboard-sun-microsystem-model-type-6):
+serve em qualquer Arch ou Manjaro, e o `big-wm-session` depende dele. Os
+outros arquivos são do big-wm.
+
 | Arquivo | Pacote | Papel |
 |---|---|---|
-| `data/udev/61-big-wm-sun-type6.hwdb` | big-wm-session | `70066` vira `coffee`, só no `b0003v0430p0005` |
-| `pkgbuild/big-wm-session.install` | big-wm-session | Recompila o hwdb no `/usr` (como o hook do systemd) e relê só os eventos do `0430:0005` já conectado, para valer sem reiniciar |
-| `data/xorg/61-big-wm-sun-type6.conf` | big-wm-session | X11: `compose:menu,eurosign:4` só neste teclado |
+| `data/udev/61-big-wm-sun-type6.hwdb` | big-wm-sun-type6 | `70066` vira `coffee`, só no `b0003v0430p0005` |
+| `pkgbuild/big-wm-sun-type6.install` | big-wm-sun-type6 | Recompila o hwdb no `/usr` (como o hook do systemd) e relê só os eventos do `0430:0005` já conectado, para valer sem reiniciar; ao remover, faz o mesmo e avisa que a lua volta a desligar |
+| `data/xorg/61-big-wm-sun-type6.conf` | big-wm-sun-type6 | X11: `compose:menu,eurosign:4` só neste teclado |
 | `data/app-keys.conf` | big-wm-session | O que cada tecla faz em cada aplicativo, nas duas sessões |
 | `session/bin/big-wm-app-key` | big-wm-session | X11: digita o atalho da regra (xdotool) |
 | `session/lib/big-wm-send-key` | big-wm-session | X11: `native` entrega a tecla à janela por `XSendEvent` |
@@ -144,6 +149,7 @@ A sincronização do WPrefs não mexe nestas teclas.
 | O quê | Como |
 |---|---|
 | Na conta | `big-wm-keyboard undo` (tira só o que foi posto) |
+| O pacote, fora do Big WindowMaker | `sudo pacman -R big-wm-sun-type6` (no Big WindowMaker o `big-wm-session` depende dele; use as linhas de baixo). **A tecla volta a desligar o computador.** |
 | A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb --usr update` e reconectar o teclado. **A tecla volta a desligar o computador.** |
 | Compose no X11 | `NoExtract = usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` no `/etc/pacman.conf` e `sudo rm /usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf`. Sem o arquivo, a sessão também não põe as opções. Um `InputClass` em `/etc/X11/xorg.conf.d` não serve: o Xorg lê o `/usr/share` depois. |
 
@@ -168,8 +174,8 @@ nenhum pacote instalou pode apagá-lo e rodar `sudo systemd-hwdb --usr update`.
 - **X11, Sun conectado no meio da sessão:** o Xorg dá a ele só
   `compose:menu,eurosign:4`, sem as opções do `localectl` (como
   `grp:alt_shift_toggle`), até o próximo login. Quem usa opções no
-  `localectl` pode repeti-las no `XkbOptions` de uma cópia do
-  `61-big-wm-sun-type6.conf`.
+  `localectl` deve entrar de novo depois de conectar o teclado (uma cópia do
+  arquivo em `/etc` não adianta: o Xorg lê o `/usr/share` depois).
 - **Copy e Paste num terminal** só usam Ctrl+Shift nos terminais da seção
   `[terminal]`. Num terminal que não está lá, Copy envia Ctrl+C: acrescente o
   nome dele num `match` do arquivo do usuário.

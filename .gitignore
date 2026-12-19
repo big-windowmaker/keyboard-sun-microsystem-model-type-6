@@ -3,3 +3,7 @@
 /out/
 *.pkg.tar.zst
 *.log
+# makepkg em pkgbuild/: fontes (o clone do git), src/ e pkg/.
+/pkgbuild/big-wm-sun-type6/
+/pkgbuild/src/
+/pkgbuild/pkg/

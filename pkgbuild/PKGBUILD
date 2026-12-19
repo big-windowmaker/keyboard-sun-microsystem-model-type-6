@@ -1,0 +1,57 @@
+# Maintainer: Rafael Ruscher <rruscher@gmail.com>
+# Maintainer: Barnabé Di Kartola <barnabedikartola@gmail.com>
+# Big WindowMaker: https://github.com/big-windowmaker
+#
+# Big WM Sun Type 6: o teclado Sun Type 6 USB (0430:0005) no Linux. A tecla
+# da lua bloqueia a tela em vez de desligar o computador (hwdb do udev) e, na
+# sessão X11, a tecla Compose compõe e AltGr+4 faz o euro, só neste teclado.
+# Serve em qualquer Arch ou Manjaro; o big-wm-session depende dele. O que cada
+# tecla faz nas sessões do Big WindowMaker vem no big-wm-session, no wlmaker e
+# no windowmaker. Pacote próprio (repositório próprio), o mesmo PKGBUILD lá e
+# no packages. Para compilar a cópia local, com o que ainda não tem tag:
+#   BWMSUN_SOURCE="git+file://$PWD/.." makepkg
+
+pkgname=big-wm-sun-type6
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Big WindowMaker: teclado Sun Type 6 USB (a lua bloqueia a tela em vez de desligar; Compose e euro no X11)'
+arch=('any')
+url='https://github.com/big-windowmaker/keyboard-sun-microsystem-model-type-6'
+license=('GPL-2.0-or-later')
+# systemd: o udev e o systemd-hwdb da lua (o .install recompila e relê o
+# teclado conectado). O namcap avisa "may not be needed" porque olha só os
+# arquivos do pacote, não o .install; com 'udev', o nome que os pacotes de
+# regras do udev do Arch usam (android-udev, steam-devices), o aviso é o
+# mesmo.
+depends=('systemd')
+makedepends=('git')
+# tests/run.sh: o hwdb compilado (systemd), as opções do Xorg na lista do
+# xkeyboard-config e o .install com o ShellCheck.
+checkdepends=('xkeyboard-config' 'shellcheck')
+optdepends=(
+	'xorg-server: Compose e euro (AltGr+4) neste teclado na sessão X11'
+	'big-wm-session: o que cada tecla faz nas sessões do Big WindowMaker (volume, brilho, Copiar, Colar, Desfazer, Ajuda...)'
+	'wlmaker: as teclas na sessão Wayland (1:0.8.r96.g5576886-28 ou mais novo)'
+	'windowmaker: as teclas na sessão X11 (1:0.96.0.r130.g558e67f-29 ou mais novo)'
+)
+install=big-wm-sun-type6.install
+source=("$pkgname::${BWMSUN_SOURCE:-git+$url.git#tag=v$pkgver}")
+sha256sums=('SKIP')
+
+prepare() {
+	# A versão do PKGBUILD precisa ser a do projeto (Makefile).
+	local v
+	v=$(sed -n 's/^VERSION *= *//p' "$pkgname/Makefile")
+	if [[ ${v} != "${pkgver}" ]]; then
+		echo "o Makefile diz ${v}, mas pkgver=${pkgver}" >&2
+		return 1
+	fi
+}
+
+check() {
+	make -C "$pkgname" check
+}
+
+package() {
+	make -C "$pkgname" DESTDIR="$pkgdir" install
+}

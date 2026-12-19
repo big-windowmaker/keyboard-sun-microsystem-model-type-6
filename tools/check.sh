@@ -3,15 +3,20 @@
 #
 # Confere este repositório contra as revisões de patches/BASE:
 #
-#   1. os patches aplicam no big-wm e no packages (tools/prepare.sh);
-#   2. os testes do Sun Type 6 passam no big-wm com o patch e os scripts em
-#      Python compilam (e o ShellCheck, os catálogos e o hwdb, se as ferramentas estiverem
-#      instaladas; um aviso do ShellCheck que já existe no big-wm de base não
-#      reprova, só os que o patch traz);
-#   3. standalone/ tem os mesmos arquivos que o big-wm instala;
-#   4. patches/wlmaker e patches/windowmaker são os mesmos arquivos que o
-#      packages recebe, e o PKGBUILD e a .SRCINFO de cada um têm as somas;
-#      com o makepkg, a .SRCINFO é a que ele gera do PKGBUILD.
+#   1. os testes do pacote big-wm-sun-type6 passam (make check);
+#   2. os patches aplicam no big-wm e no packages (tools/prepare.sh);
+#   3. os testes do Sun Type 6 passam no big-wm com o patch e os scripts em
+#      Python compilam (e o ShellCheck e os catálogos, se as ferramentas
+#      estiverem instaladas; um aviso do ShellCheck que já existe no big-wm de
+#      base não reprova, só os que o patch traz);
+#   4. o big-wm não instala mais o hwdb nem o arquivo do Xorg, o
+#      big-wm-session depende do big-wm-sun-type6 e a cedilha que o
+#      big-wm-keyboard põe é a do data/XCompose;
+#   5. a receita big-wm-sun-type6 do packages é o pkgbuild/ deste
+#      repositório; patches/wlmaker e patches/windowmaker são os mesmos
+#      arquivos que o packages recebe, e o PKGBUILD e a .SRCINFO de cada um
+#      têm as somas; com o makepkg, cada .SRCINFO é a que ele gera do
+#      PKGBUILD.
 #
 #   tools/check.sh [DIRETÓRIO]   com DIRETÓRIO, os clones ficam lá
 #
@@ -38,6 +43,15 @@ bad() {
 	echo "FALHA: $*" >&2
 	status=1
 }
+
+# == big-wm-sun-type6 ==========================================================
+if out=$(make -s -C "$here" check 2>&1); then
+	ok "big-wm-sun-type6: make check ($(grep -c '^ok' <<<"$out") verificações)"
+	while IFS= read -r line; do skip "${line#pulado - }"; done < <(grep '^pulado - ' <<<"$out")
+else
+	grep -v '^ok' <<<"$out" >&2
+	bad "big-wm-sun-type6: make check"
+fi
 
 if ! "$here/tools/prepare.sh" "$work"; then
 	bad "os patches não aplicam (tools/prepare.sh)"
@@ -74,7 +88,7 @@ if command -v shellcheck >/dev/null; then
 			sc -x -P SCRIPTDIR/../.. session/bin/big-wm-lock session/bin/big-wm-media \
 				session/bin/big-wm-app-key session/bin/big-wm-firstrun session/bin/big-wm-open \
 				session/bin/startbigwm
-			sc -s bash session/lib/big-wm-keyboard.sh pkgbuild/big-wm-session.install
+			sc -s bash session/lib/big-wm-keyboard.sh
 			sc -x -P SCRIPTDIR tests/run.sh tests/integration/idle.sh tests/sun-type6/*.sh
 		} | while IFS=: read -r f l _ rest; do
 			code=${rest##*[}
@@ -104,28 +118,38 @@ if command -v msgfmt >/dev/null; then
 else
 	skip msgfmt
 fi
-if command -v systemd-hwdb >/dev/null; then
-	mkdir -p "$work/root/etc/udev/hwdb.d"
-	cp data/udev/61-big-wm-sun-type6.hwdb "$work/root/etc/udev/hwdb.d/"
-	if systemd-hwdb update --strict --root="$work/root"; then
-		ok "hwdb compila (--strict)"
-	else
-		bad "hwdb"
-	fi
+# A lua e a Compose são do big-wm-sun-type6: o big-wm não as instala mais (o
+# pacman recusaria dois pacotes com o mesmo arquivo) e depende dele.
+if [ ! -e data/udev/61-big-wm-sun-type6.hwdb ] && [ ! -e data/xorg/61-big-wm-sun-type6.conf ] &&
+	! grep -q '61-big-wm-sun-type6' Makefile &&
+	grep -qx "		'big-wm-sun-type6'" pkgbuild/PKGBUILD; then
+	ok "big-wm: sem o hwdb e o Xorg, e o big-wm-session depende do big-wm-sun-type6"
 else
-	skip systemd-hwdb
+	bad "big-wm: o hwdb ou o Xorg ainda estão lá, ou falta a dependência do big-wm-sun-type6"
 fi
-if cmp -s "$here/standalone/61-big-wm-sun-type6.hwdb" data/udev/61-big-wm-sun-type6.hwdb &&
-	cmp -s "$here/standalone/61-big-wm-sun-type6.conf" data/xorg/61-big-wm-sun-type6.conf &&
-	diff -q <(grep -E '^(include|<)' "$here/standalone/XCompose") \
-		<(grep -E '^(include|<)' session/bin/big-wm-keyboard) >/dev/null; then
-	ok "standalone/ igual ao big-wm"
+if diff -q <(grep -E '^(include|<)' "$here/data/XCompose") \
+	<(grep -E '^(include|<)' session/bin/big-wm-keyboard) >/dev/null; then
+	ok "data/XCompose igual à cedilha do big-wm-keyboard"
 else
-	bad "standalone/ diferente do big-wm"
+	bad "data/XCompose diferente da cedilha do big-wm-keyboard"
 fi
 
 # == packages =================================================================
 cd "$work/packages" || exit 1
+srcinfo() { # diretório: a .SRCINFO é a que o makepkg gera
+	if command -v makepkg >/dev/null && [ "$(id -u)" != 0 ]; then
+		(cd "$1" && makepkg --printsrcinfo | diff -u .SRCINFO -) >&2
+	else
+		skip "makepkg" "($1/.SRCINFO inteira; sem makepkg ou como root)"
+	fi
+}
+if cmp -s "$here/pkgbuild/PKGBUILD" big-wm-sun-type6/PKGBUILD &&
+	cmp -s "$here/pkgbuild/big-wm-sun-type6.install" big-wm-sun-type6/big-wm-sun-type6.install &&
+	[ "$(find big-wm-sun-type6 -type f | wc -l)" = 3 ] && srcinfo big-wm-sun-type6; then
+	ok "big-wm-sun-type6: a receita do packages é o pkgbuild/, com a .SRCINFO"
+else
+	bad "big-wm-sun-type6: a receita do packages difere do pkgbuild/ (ou a .SRCINFO)"
+fi
 for pkg in wlmaker windowmaker; do
 	pkg_ok=1
 	patches=("$here/patches/$pkg"/*.patch)
@@ -137,13 +161,9 @@ for pkg in wlmaker windowmaker; do
 		grep -q "'$sum'" "$pkg/PKGBUILD" || { bad "$pkg/PKGBUILD sem a soma de $name"; pkg_ok=0; }
 		grep -q "= $sum\$" "$pkg/.SRCINFO" || { bad "$pkg/.SRCINFO sem a soma de $name"; pkg_ok=0; }
 	done
-	if command -v makepkg >/dev/null && [ "$(id -u)" != 0 ]; then
-		if ! (cd "$pkg" && makepkg --printsrcinfo | diff -u .SRCINFO -) >&2; then
-			bad "$pkg/.SRCINFO não é a que o makepkg gera do PKGBUILD"
-			pkg_ok=0
-		fi
-	else
-		skip "makepkg" "($pkg/.SRCINFO inteira; sem makepkg ou como root)"
+	if ! srcinfo "$pkg"; then
+		bad "$pkg/.SRCINFO não é a que o makepkg gera do PKGBUILD"
+		pkg_ok=0
 	fi
 	if [ "$pkg_ok" = 1 ]; then ok "$pkg: patches, PKGBUILD e .SRCINFO de acordo"; fi
 done
