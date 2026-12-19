@@ -91,7 +91,7 @@ for e in event2:0430:0005 event3:046d:c31c event5:0430:000a event7:0430:0005; do
 done
 mkdir -p "$tmp/nosun/class/input" "$tmp/bin" "$tmp/bin-noudev"
 for tool in systemd-hwdb udevadm; do
-	printf '#!/bin/sh\necho "%s $*" >>"$LOG"\n' "$tool" >"$tmp/bin/$tool"
+	printf '#!/bin/sh\necho "%s %s" >>"%s"\n' "$tool" "\$*" "$tmp/log" >"$tmp/bin/$tool"
 	chmod +x "$tmp/bin/$tool"
 done
 ln -s "$(command -v cat)" "$tmp/bin-noudev/cat"
@@ -101,9 +101,7 @@ run_install() { # sys PATH função
 	(
 		# shellcheck source=pkgbuild/big-wm-sun-type6.install
 		. pkgbuild/big-wm-sun-type6.install
-		export LOG=$tmp/log PATH=$2
-		_sun_type6_sys=$1
-		"$3"
+		_sun_type6_sys=$1 PATH=$2 "$3"
 	) >"$tmp/out" 2>&1
 	echo "rc=$?"
 	sed "s|$tmp|T|g" "$tmp/log"
