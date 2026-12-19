@@ -209,7 +209,8 @@ com repositório e pacote próprios. O `big-wm-session` depende dele.
 |---|---|
 | `tests/run.sh` do pacote (o `check()`) | 26 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
 | Testes contra versões quebradas | O `.install` sem `--usr`, relendo todo teclado da Sun ou só o primeiro evento do Sun Type 6, e o hwdb casando qualquer produto da Sun: todos reprovam. A primeira versão do teste deixava passar o segundo caso, e ganhou um Sun de outro modelo |
-| `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install` |
+| `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install`. O aviso de que o pacote era 77% documentação foi corrigido: a documentação fica no repositório |
+| CI, num contêiner Manjaro | Instalado, a lua aparece no hwdb do sistema, sem `/etc/udev/hwdb.bin`; removido, ela sai e o aviso aparece. Sobre um `big-wm-session` antigo que tinha os arquivos, o pacote sozinho é recusado (conflito de arquivos) e, numa transação só com o `big-wm-session` novo, entra e fica com eles |
 
 ## Roteiro com o teclado
 

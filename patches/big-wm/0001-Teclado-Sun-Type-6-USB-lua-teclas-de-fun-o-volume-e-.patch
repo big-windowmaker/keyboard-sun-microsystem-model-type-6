@@ -1,6 +1,6 @@
-From 6c0b764306b0092f84daae91fb3a45b3da28c55f Mon Sep 17 00:00:00 2001
+From 18e95865ce35eb02ee79a22b3d2a8c3f539cd1c0 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Sat, 19 Dec 2026 11:28:01 -0300
+Date: Sat, 19 Dec 2026 11:40:13 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -44,7 +44,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  docs/guia-do-usuario.md              |  19 +
  docs/sun-type6/01-diagnostico.md     |  75 ++++
  docs/sun-type6/02-implementacao.md   | 186 +++++++++
- docs/sun-type6/03-validacao.md       | 247 +++++++++++
+ docs/sun-type6/03-validacao.md       | 248 ++++++++++++
  pkgbuild/PKGBUILD                    |  26 +-
  po/POTFILES                          |   2 +
  po/big-wm.pot                        | 307 +++++++++-----
@@ -68,7 +68,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  welcome/big-wm-welcome               |   4 +-
  welcome/bigwmwelcome/ui.py           |  18 +-
  welcome/po/big-wm-welcome.pot        |   2 +-
- 33 files changed, 3247 insertions(+), 385 deletions(-)
+ 33 files changed, 3248 insertions(+), 385 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 docs/sun-type6/01-diagnostico.md
  create mode 100644 docs/sun-type6/02-implementacao.md
@@ -726,10 +726,10 @@ index 0000000..3e45d42
 +  instalado, não faz nada.
 diff --git a/docs/sun-type6/03-validacao.md b/docs/sun-type6/03-validacao.md
 new file mode 100644
-index 0000000..12be78c
+index 0000000..1d1e99c
 --- /dev/null
 +++ b/docs/sun-type6/03-validacao.md
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,248 @@
 +# Sun Type 6 USB: validação
 +
 +Dezembro de 2026. O que foi testado, como, e o que ainda depende das mãos no
@@ -941,7 +941,8 @@ index 0000000..12be78c
 +|---|---|
 +| `tests/run.sh` do pacote (o `check()`) | 26 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
 +| Testes contra versões quebradas | O `.install` sem `--usr`, relendo todo teclado da Sun ou só o primeiro evento do Sun Type 6, e o hwdb casando qualquer produto da Sun: todos reprovam. A primeira versão do teste deixava passar o segundo caso, e ganhou um Sun de outro modelo |
-+| `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install` |
++| `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install`. O aviso de que o pacote era 77% documentação foi corrigido: a documentação fica no repositório |
++| CI, num contêiner Manjaro | Instalado, a lua aparece no hwdb do sistema, sem `/etc/udev/hwdb.bin`; removido, ela sai e o aviso aparece. Sobre um `big-wm-session` antigo que tinha os arquivos, o pacote sozinho é recusado (conflito de arquivos) e, numa transação só com o `big-wm-session` novo, entra e fica com eles |
 +
 +## Roteiro com o teclado
 +
