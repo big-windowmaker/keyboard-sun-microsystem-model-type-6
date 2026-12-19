@@ -30,7 +30,7 @@ flowchart LR
 | `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout, modelo ou opções |
 | `wlmaker` 0234, 0235 | packages | Ações e opções novas do compositor |
 | `windowmaker` 0039 | packages | `CommandKeys` |
-| `windowmaker` 0040 | packages | Dois avisos do compilador no código antigo |
+| `windowmaker` 0040 | packages | Os avisos do compilador no código antigo |
 
 ## wlmaker
 

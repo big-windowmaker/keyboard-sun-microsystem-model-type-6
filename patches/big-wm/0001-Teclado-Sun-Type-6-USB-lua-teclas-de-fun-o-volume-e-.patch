@@ -1,6 +1,6 @@
-From 3e7913ae268057106b23002ebf27fc7361c32345 Mon Sep 17 00:00:00 2001
+From 461f5840107c6006b9f19f988d77e8bd30c87b1a Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Sat, 19 Dec 2026 09:45:00 -0300
+Date: Sat, 19 Dec 2026 09:48:26 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
  =?UTF-8?q?=20de=20fun=C3=A7=C3=A3o,=20volume=20e=20brilho?=
 MIME-Version: 1.0
@@ -577,7 +577,7 @@ index 0000000..5e2e9a8
 +`~/.XCompose`.
 diff --git a/docs/sun-type6/02-implementacao.md b/docs/sun-type6/02-implementacao.md
 new file mode 100644
-index 0000000..08c4084
+index 0000000..38cb1df
 --- /dev/null
 +++ b/docs/sun-type6/02-implementacao.md
 @@ -0,0 +1,180 @@
@@ -613,7 +613,7 @@ index 0000000..08c4084
 +| `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout, modelo ou opções |
 +| `wlmaker` 0234, 0235 | packages | Ações e opções novas do compositor |
 +| `windowmaker` 0039 | packages | `CommandKeys` |
-+| `windowmaker` 0040 | packages | Dois avisos do compilador no código antigo |
++| `windowmaker` 0040 | packages | Os avisos do compilador no código antigo |
 +
 +## wlmaker
 +
@@ -763,7 +763,7 @@ index 0000000..08c4084
 +  instalado, não faz nada.
 diff --git a/docs/sun-type6/03-validacao.md b/docs/sun-type6/03-validacao.md
 new file mode 100644
-index 0000000..f55005a
+index 0000000..4fd66bb
 --- /dev/null
 +++ b/docs/sun-type6/03-validacao.md
 @@ -0,0 +1,234 @@
@@ -956,7 +956,7 @@ index 0000000..f55005a
 +| `CommandKeys` | A mensagem do commit dizia que todos os códigos da tecla eram capturados | Até quatro, os da tecla sem Shift no primeiro grupo | não se aplica |
 +| Documentação | Desfazer a Compose com uma `InputClass` em `/etc` não funciona (o Xorg lê o `/usr/share` depois); desfazer a lua falhava para quem instalou pelo `standalone/`; Props, Help e Copy prometiam mais do que fazem | Receitas e textos corrigidos | não se aplica |
 +| CI | Um ShellCheck mais novo reprovava linhas antigas do big-wm, e o build dependia do `check`, então nunca rodava | Só reprovam avisos que o patch traz; os jobs são independentes; a suíte inteira do big-wm roda com o patch. Ela achou ainda quatro avisos do ShellCheck 0.12 no código novo e um no antigo (`tests/integration/lock-compositor.sh`), todos corrigidos | no próprio CI |
-+| Window Maker | O log do CI mostrou dois avisos do compilador no código antigo: uma gravidade desconhecida nas dicas da janela (`WM_NORMAL_HINTS`, que vem do programa) deixava a posição da janela sem valor, e o `wmmenugen` guardava o `strchr()` de uma string `const` | Patch 0040: a gravidade desconhecida vale como `StaticGravity` | no próprio CI |
++| Window Maker | O log do CI mostrou sete avisos do compilador no código antigo: uma gravidade desconhecida nas dicas da janela (`WM_NORMAL_HINTS`, que vem do programa) deixava a posição da janela sem valor; com a glibc nova, seis lugares guardavam o `strchr()` de uma string `const`, e um deles (`FindImage()`) escrevia nela | Patch 0040: a gravidade desconhecida vale como `StaticGravity`, o `FindImage()` usa uma cópia e os outros guardam um ponteiro `const` | no próprio CI, sem nenhum aviso |
 +
 +Depois das duas revisões, os testes do wlmaker (30 de 30) passaram com a
 +árvore corrigida, sem nenhum aviso de compilação, e a `.SRCINFO` de cada

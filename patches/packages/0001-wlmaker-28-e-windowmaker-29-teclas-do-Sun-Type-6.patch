@@ -1,6 +1,6 @@
-From 14830e2e90220d44981fa09365694ecae9b9dd32 Mon Sep 17 00:00:00 2001
+From 66eb3cc6e30030b1cb242edfeac17583604957e2 Mon Sep 17 00:00:00 2001
 From: ruscher <rruscher@gmail.com>
-Date: Sat, 19 Dec 2026 09:42:42 -0300
+Date: Sat, 19 Dec 2026 09:48:16 -0300
 Subject: [PATCH] wlmaker -28 e windowmaker -29: teclas do Sun Type 6
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -17,9 +17,10 @@ Para o teclado Sun Type 6 USB (0430:0005), nas duas sessões:
   terminais virtuais, o volume e o brilho.
 - windowmaker 0039: CommandKeys, teclas que executam um comando, com
   repetição ou ao soltar.
-- windowmaker 0040: dois avisos do compilador; uma gravidade
+- windowmaker 0040: os avisos do compilador; uma gravidade
   desconhecida em WM_NORMAL_HINTS não deixa mais a posição da janela
-  sem valor.
+  sem valor, e o FindImage() não escreve mais no nome recebido como
+  const.
 
 As .SRCINFO foram geradas de novo pelo makepkg --printsrcinfo.
 
@@ -28,15 +29,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  README.md                                     |    4 +-
  windowmaker/.SRCINFO                          |    6 +-
  ...-CommandKeys-keys-that-run-a-command.patch |  737 ++++
- ...warnings-unknown-gravity-and-a-const.patch |   56 +
- windowmaker/PKGBUILD                          |   19 +-
+ ...-warnings-unknown-gravity-and-const-.patch |  174 +
+ windowmaker/PKGBUILD                          |   21 +-
  wlmaker/.SRCINFO                              |    6 +-
  ...ers-a-window-and-raises-or-lowers-it.patch |  335 ++
  ...-application-and-keymaps-by-keyboard.patch | 3645 +++++++++++++++++
  wlmaker/PKGBUILD                              |   25 +-
- 9 files changed, 4826 insertions(+), 7 deletions(-)
+ 9 files changed, 4946 insertions(+), 7 deletions(-)
  create mode 100644 windowmaker/0039-CommandKeys-keys-that-run-a-command.patch
- create mode 100644 windowmaker/0040-Fix-two-compiler-warnings-unknown-gravity-and-a-const.patch
+ create mode 100644 windowmaker/0040-Fix-the-compiler-warnings-unknown-gravity-and-const-.patch
  create mode 100644 wlmaker/0234-toolkit-Lowers-a-window-and-raises-or-lowers-it.patch
  create mode 100644 wlmaker/0235-Function-keys-by-application-and-keymaps-by-keyboard.patch
 
@@ -56,7 +57,7 @@ index 6c25b85..bb1e07b 100644
  | [`wmpulsemixer/`](wmpulsemixer/PKGBUILD) | `wmpulsemixer` | `0.2.2-1` | O volume padrão do Dock: saída e microfone pelo PulseAudio/PipeWire. | Tag `0.2.2` do [polletfa/wmpulsemixer](https://github.com/polletfa/wmpulsemixer); 1 patch: espera o servidor de áudio, roda do mouse pelo volume real, menu de dispositivos sem efeito nos controles. |
  | [`wmake-zones/`](wmake-zones/PKGBUILD) | `wmake-zones` | `0.6.1-1` | Zonas, mosaico e Rolagem (scrollable tiling) de janelas nas duas sessões; no Wayland a Rolagem é uma faixa contínua, com visão geral, gestos e abas. Memória por modo, Ctrl+Alt para mover e o ladrilho do Dock com Z, M e R no estilo dos outros dockapps: serviço X11, dockapps, preferências e editor (GTK 3) e o núcleo que o `wlmaker` liga. | Tag `v0.6.1` do [big-windowmaker/wmake-zones](https://github.com/big-windowmaker/wmake-zones), sem patches. |
 diff --git a/windowmaker/.SRCINFO b/windowmaker/.SRCINFO
-index b3f5fca..200f834 100644
+index b3f5fca..edf7f61 100644
 --- a/windowmaker/.SRCINFO
 +++ b/windowmaker/.SRCINFO
 @@ -1,7 +1,7 @@
@@ -73,7 +74,7 @@ index b3f5fca..200f834 100644
  	source = 0037-event-hide-the-balloon-when-another-client-grabs-the.patch
  	source = 0038-wmsetbg-wait-for-the-server-before-exiting.patch
 +	source = 0039-CommandKeys-keys-that-run-a-command.patch
-+	source = 0040-Fix-two-compiler-warnings-unknown-gravity-and-a-const.patch
++	source = 0040-Fix-the-compiler-warnings-unknown-gravity-and-const-.patch
  	sha256sums = a86074fcac28629ad66ad970f59d5ea1b7ea494880d61d0ed0ffa0d1b3f84dcf
  	sha256sums = 08c066aabb93d30db14e8cb3a27e8e858393a67e6e8c7e9318b810251e3bd337
  	sha256sums = 077b2a6e5274420751a8e9ae40bed7ea3b944e7b0e16d29fbf461afed1d3e685
@@ -82,7 +83,7 @@ index b3f5fca..200f834 100644
  	sha256sums = 19526d3a07606887c1158630376f8cfba6ff15e2d7231193c23e96d149d1f97d
  	sha256sums = 83163c8e7d00e8eb35f58aed3317c3731f2f7d5a23eb0e0b9409bc84ce214cf0
 +	sha256sums = 5c0ed993b09413dbf1f8d3a687e08b75a2b800fc81aa4d08d47bf41d18413957
-+	sha256sums = 184f53757cd8b4f853ac4a33d61e8de8b28c9cc0e7df863ec944d4ccb59601b7
++	sha256sums = 4dc49c54e6144fc70189e17b7d1aad82fa8411b7f8469d5f047ac0e8e465eb92
  
  pkgname = windowmaker
 diff --git a/windowmaker/0039-CommandKeys-keys-that-run-a-command.patch b/windowmaker/0039-CommandKeys-keys-that-run-a-command.patch
@@ -828,17 +829,16 @@ index 0000000..32e588a
 +-- 
 +2.56.1
 +
-diff --git a/windowmaker/0040-Fix-two-compiler-warnings-unknown-gravity-and-a-const.patch b/windowmaker/0040-Fix-two-compiler-warnings-unknown-gravity-and-a-const.patch
+diff --git a/windowmaker/0040-Fix-the-compiler-warnings-unknown-gravity-and-const-.patch b/windowmaker/0040-Fix-the-compiler-warnings-unknown-gravity-and-const-.patch
 new file mode 100644
-index 0000000..5bd3d7c
+index 0000000..1ed936f
 --- /dev/null
-+++ b/windowmaker/0040-Fix-two-compiler-warnings-unknown-gravity-and-a-const.patch
-@@ -0,0 +1,56 @@
-+From 7ecbef4f098371a0c5a99bd0be44ae5a885d1470 Mon Sep 17 00:00:00 2001
++++ b/windowmaker/0040-Fix-the-compiler-warnings-unknown-gravity-and-const-.patch
+@@ -0,0 +1,174 @@
++From 836cf27e53baef6029adcfa88be71468a9402cae Mon Sep 17 00:00:00 2001
 +From: Rafael Ruscher <rruscher@gmail.com>
 +Date: Sat, 19 Dec 2026 09:41:15 -0300
-+Subject: [PATCH] Fix two compiler warnings: unknown gravity and a const
-+ pointer
++Subject: [PATCH] Fix the compiler warnings: unknown gravity and const strings
 +
 +wClientGetGravityOffsets() had no default case. The gravity comes from
 +the client's WM_NORMAL_HINTS, so a value outside NorthWest..Static left
@@ -847,14 +847,41 @@ index 0000000..5bd3d7c
 +uninitialized" in window.c). An unknown gravity is now handled like
 +StaticGravity.
 +
-+fileInPath() in wmmenugen stored strchr() of a const string in a
-+non-const pointer (-Wdiscarded-qualifiers). The result is only tested,
-+so it is no longer stored.
-+---
-+ src/client.c          | 7 +++++++
-+ util/wmmenugen_misc.c | 3 +--
-+ 2 files changed, 8 insertions(+), 2 deletions(-)
++With a glibc whose strchr() and strrchr() return a const pointer for a
++const string, six places stored the result in a non-const pointer
++(-Wdiscarded-qualifiers):
 +
++- FindImage() wrote a NUL into the file name it received as const, to
++  look up the part before ':', and put the ':' back. It now looks up a
++  copy, so a read-only string no longer crashes it.
++- wmaker's main() cut the locale at '.' through a pointer to the const
++  global; it now cuts its own copy before storing it.
++- fileInPath() in wmmenugen, the #include handler of the menu parser
++  and the command completion of the Run dialog only read the result,
++  which is now a const pointer.
++---
++ WINGs/menuparser.c    |  3 ++-
++ src/client.c          |  7 +++++++
++ src/dialog.c          | 15 ++++++++-------
++ src/main.c            |  7 ++++---
++ src/misc.c            | 16 +++++++++-------
++ util/wmmenugen_misc.c |  3 +--
++ 6 files changed, 31 insertions(+), 20 deletions(-)
++
++diff --git a/WINGs/menuparser.c b/WINGs/menuparser.c
++index b8884201..b92c5a1b 100644
++--- a/WINGs/menuparser.c
+++++ b/WINGs/menuparser.c
++@@ -450,7 +450,8 @@ static void menu_parser_get_directive(WMenuParser parser)
++ static Bool menu_parser_include_file(WMenuParser parser)
++ {
++ 	char buffer[MAXLINE];
++-	char *req_filename, *fullfilename, *p;
+++	char *req_filename, *fullfilename;
+++	const char *p;
++ 	char eot;
++ 	FILE *fh;
++ 
 +diff --git a/src/client.c b/src/client.c
 +index d2a569f3..18de402a 100644
 +--- a/src/client.c
@@ -873,6 +900,98 @@ index 0000000..5bd3d7c
 + 	}
 + }
 + 
++diff --git a/src/dialog.c b/src/dialog.c
++index e2b4930c..324791bd 100644
++--- a/src/dialog.c
+++++ b/src/dialog.c
++@@ -305,21 +305,22 @@ static WMArray *GenerateVariants(const char *complete)
++ 	Bool firstWord = True;
++ 	WMArray *variants = NULL;
++ 	char *pos = NULL, *path = NULL, *tmp = NULL, *dir = NULL, *prefix = NULL;
+++	const char *sep;
++ 
++ 	variants = WMCreateArrayWithDestructor(0, wfree);
++ 
++ 	while (*complete == ' ')
++ 		++complete;
++ 
++-	pos = strrchr(complete, ' ');
++-	if (pos != NULL) {
++-		complete = pos + 1;
+++	sep = strrchr(complete, ' ');
+++	if (sep != NULL) {
+++		complete = sep + 1;
++ 		firstWord = False;
++ 	}
++ 
++-	pos = strrchr(complete, '/');
++-	if (pos != NULL) {
++-		tmp = wstrndup((char *)complete, pos - complete + 1);
+++	sep = strrchr(complete, '/');
+++	if (sep != NULL) {
+++		tmp = wstrndup(complete, sep - complete + 1);
++ 		if (*tmp == '~' && *(tmp + 1) == '/' && getenv("HOME")) {
++ 			dir = wstrdup(getenv("HOME"));
++ 			dir = wstrappend(dir, tmp + 1);
++@@ -327,7 +328,7 @@ static WMArray *GenerateVariants(const char *complete)
++ 		} else {
++ 			dir = tmp;
++ 		}
++-		prefix = wstrdup(pos + 1);
+++		prefix = wstrdup(sep + 1);
++ 		ScanFiles(dir, prefix, (unsigned)-1, 0, variants);
++ 		wfree(dir);
++ 		wfree(prefix);
++diff --git a/src/main.c b/src/main.c
++index 8ddd033f..ea8fb206 100644
++--- a/src/main.c
+++++ b/src/main.c
++@@ -765,12 +765,13 @@ static int real_main(int argc, char **argv)
++ #endif
++ 
++ 	if (w_global.locale) {
++-		char *ptr;
+++		char *locale, *ptr;
++ 
++-		w_global.locale = wstrdup(w_global.locale);
++-		ptr = strchr(w_global.locale, '.');
+++		locale = wstrdup(w_global.locale);
+++		ptr = strchr(locale, '.');
++ 		if (ptr)
++ 			*ptr = 0;
+++		w_global.locale = locale;
++ 	}
++ 
++ 	/* open display */
++diff --git a/src/misc.c b/src/misc.c
++index 948a657d..6396ff0d 100644
++--- a/src/misc.c
+++++ b/src/misc.c
++@@ -383,15 +383,17 @@ char *ShrinkString(WMFont *font, const char *string, int width)
++ 
++ char *FindImage(const char *paths, const char *file)
++ {
++-	char *tmp, *path = NULL;
+++	const char *colon;
+++	char *path = NULL;
++ 
++-	tmp = strrchr(file, ':');
++-	if (tmp) {
++-		*tmp = 0;
++-		path = wfindfile(paths, file);
++-		*tmp = ':';
+++	colon = strrchr(file, ':');
+++	if (colon) {
+++		char *name = wstrndup(file, colon - file);
+++
+++		path = wfindfile(paths, name);
+++		wfree(name);
++ 	}
++-	if (!tmp || !path)
+++	if (!path)
++ 		path = wfindfile(paths, file);
++ 
++ 	return path;
 +diff --git a/util/wmmenugen_misc.c b/util/wmmenugen_misc.c
 +index b59cfda9..35d608bb 100644
 +--- a/util/wmmenugen_misc.c
@@ -891,7 +1010,7 @@ index 0000000..5bd3d7c
 +2.56.1
 +
 diff --git a/windowmaker/PKGBUILD b/windowmaker/PKGBUILD
-index 579c96e..5c95d68 100644
+index 579c96e..248ce6f 100644
 --- a/windowmaker/PKGBUILD
 +++ b/windowmaker/PKGBUILD
 @@ -19,7 +19,7 @@ pkgname=windowmaker
@@ -908,7 +1027,7 @@ index 579c96e..5c95d68 100644
    0037-event-hide-the-balloon-when-another-client-grabs-the.patch
    0038-wmsetbg-wait-for-the-server-before-exiting.patch
 +  0039-CommandKeys-keys-that-run-a-command.patch
-+  0040-Fix-two-compiler-warnings-unknown-gravity-and-a-const.patch
++  0040-Fix-the-compiler-warnings-unknown-gravity-and-const-.patch
  )
  sha256sums=('a86074fcac28629ad66ad970f59d5ea1b7ea494880d61d0ed0ffa0d1b3f84dcf'
              '08c066aabb93d30db14e8cb3a27e8e858393a67e6e8c7e9318b810251e3bd337'
@@ -919,11 +1038,11 @@ index 579c96e..5c95d68 100644
 -            '83163c8e7d00e8eb35f58aed3317c3731f2f7d5a23eb0e0b9409bc84ce214cf0')
 +            '83163c8e7d00e8eb35f58aed3317c3731f2f7d5a23eb0e0b9409bc84ce214cf0'
 +            '5c0ed993b09413dbf1f8d3a687e08b75a2b800fc81aa4d08d47bf41d18413957'
-+            '184f53757cd8b4f853ac4a33d61e8de8b28c9cc0e7df863ec944d4ccb59601b7')
++            '4dc49c54e6144fc70189e17b7d1aad82fa8411b7f8469d5f047ac0e8e465eb92')
  
  prepare() {
    cd wmaker
-@@ -333,6 +337,17 @@ prepare() {
+@@ -333,6 +337,19 @@ prepare() {
    # não era gravado e o picom pintava o fundo de preto. Enviar ao upstream.
    patch -Np1 -i "${srcdir}/0038-wmsetbg-wait-for-the-server-before-exiting.patch"
  
@@ -932,11 +1051,13 @@ index 579c96e..5c95d68 100644
 +  # (CommandKeys, que o big-wm preenche). Enviar ao upstream.
 +  patch -Np1 -i "${srcdir}/0039-CommandKeys-keys-that-run-a-command.patch"
 +
-+  # 0040: dois avisos do compilador. Uma gravidade desconhecida nas dicas da
++  # 0040: os avisos do compilador. Uma gravidade desconhecida nas dicas da
 +  # janela (WM_NORMAL_HINTS vem do cliente) deixava os deslocamentos sem
-+  # valor e a janela era posta com lixo; agora vale como StaticGravity. E o
-+  # wmmenugen guardava o strchr() de uma string const. Enviar ao upstream.
-+  patch -Np1 -i "${srcdir}/0040-Fix-two-compiler-warnings-unknown-gravity-and-a-const.patch"
++  # valor e a janela era posta com lixo; agora vale como StaticGravity. Com
++  # a glibc nova, o strchr() de uma string const é const: o FindImage()
++  # escrevia no nome do arquivo recebido como const e agora usa uma cópia;
++  # os outros lugares só leem. Enviar ao upstream.
++  patch -Np1 -i "${srcdir}/0040-Fix-the-compiler-warnings-unknown-gravity-and-const-.patch"
 +
    # O master não define mais X-GDM-SessionRegisters no wmaker.desktop, então o
    # sed que o Arch faz na 0.96.0 não é necessário aqui.

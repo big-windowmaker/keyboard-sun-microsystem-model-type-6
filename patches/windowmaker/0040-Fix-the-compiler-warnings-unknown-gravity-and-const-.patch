@@ -1,0 +1,174 @@
+From 836cf27e53baef6029adcfa88be71468a9402cae Mon Sep 17 00:00:00 2001
+From: Rafael Ruscher <rruscher@gmail.com>
+Date: Sat, 19 Dec 2026 09:41:15 -0300
+Subject: [PATCH] Fix the compiler warnings: unknown gravity and const strings
+
+wClientGetGravityOffsets() had no default case. The gravity comes from
+the client's WM_NORMAL_HINTS, so a value outside NorthWest..Static left
+the offsets uninitialized, and wManageWindow() and the configure
+requests used garbage to place the window (GCC: "'gy' may be used
+uninitialized" in window.c). An unknown gravity is now handled like
+StaticGravity.
+
+With a glibc whose strchr() and strrchr() return a const pointer for a
+const string, six places stored the result in a non-const pointer
+(-Wdiscarded-qualifiers):
+
+- FindImage() wrote a NUL into the file name it received as const, to
+  look up the part before ':', and put the ':' back. It now looks up a
+  copy, so a read-only string no longer crashes it.
+- wmaker's main() cut the locale at '.' through a pointer to the const
+  global; it now cuts its own copy before storing it.
+- fileInPath() in wmmenugen, the #include handler of the menu parser
+  and the command completion of the Run dialog only read the result,
+  which is now a const pointer.
+---
+ WINGs/menuparser.c    |  3 ++-
+ src/client.c          |  7 +++++++
+ src/dialog.c          | 15 ++++++++-------
+ src/main.c            |  7 ++++---
+ src/misc.c            | 16 +++++++++-------
+ util/wmmenugen_misc.c |  3 +--
+ 6 files changed, 31 insertions(+), 20 deletions(-)
+
+diff --git a/WINGs/menuparser.c b/WINGs/menuparser.c
+index b8884201..b92c5a1b 100644
+--- a/WINGs/menuparser.c
++++ b/WINGs/menuparser.c
+@@ -450,7 +450,8 @@ static void menu_parser_get_directive(WMenuParser parser)
+ static Bool menu_parser_include_file(WMenuParser parser)
+ {
+ 	char buffer[MAXLINE];
+-	char *req_filename, *fullfilename, *p;
++	char *req_filename, *fullfilename;
++	const char *p;
+ 	char eot;
+ 	FILE *fh;
+ 
+diff --git a/src/client.c b/src/client.c
+index d2a569f3..18de402a 100644
+--- a/src/client.c
++++ b/src/client.c
+@@ -141,6 +141,13 @@ void wClientGetGravityOffsets(WWindow * wwin, int *ofs_x, int *ofs_y)
+ 		*ofs_x = 1;
+ 		*ofs_y = 1;
+ 		break;
++	default:
++		/* WM_NORMAL_HINTS comes from the client: an unknown gravity is
++		 * treated like StaticGravity instead of leaving the offsets
++		 * uninitialized. */
++		*ofs_x = 0;
++		*ofs_y = 0;
++		break;
+ 	}
+ }
+ 
+diff --git a/src/dialog.c b/src/dialog.c
+index e2b4930c..324791bd 100644
+--- a/src/dialog.c
++++ b/src/dialog.c
+@@ -305,21 +305,22 @@ static WMArray *GenerateVariants(const char *complete)
+ 	Bool firstWord = True;
+ 	WMArray *variants = NULL;
+ 	char *pos = NULL, *path = NULL, *tmp = NULL, *dir = NULL, *prefix = NULL;
++	const char *sep;
+ 
+ 	variants = WMCreateArrayWithDestructor(0, wfree);
+ 
+ 	while (*complete == ' ')
+ 		++complete;
+ 
+-	pos = strrchr(complete, ' ');
+-	if (pos != NULL) {
+-		complete = pos + 1;
++	sep = strrchr(complete, ' ');
++	if (sep != NULL) {
++		complete = sep + 1;
+ 		firstWord = False;
+ 	}
+ 
+-	pos = strrchr(complete, '/');
+-	if (pos != NULL) {
+-		tmp = wstrndup((char *)complete, pos - complete + 1);
++	sep = strrchr(complete, '/');
++	if (sep != NULL) {
++		tmp = wstrndup(complete, sep - complete + 1);
+ 		if (*tmp == '~' && *(tmp + 1) == '/' && getenv("HOME")) {
+ 			dir = wstrdup(getenv("HOME"));
+ 			dir = wstrappend(dir, tmp + 1);
+@@ -327,7 +328,7 @@ static WMArray *GenerateVariants(const char *complete)
+ 		} else {
+ 			dir = tmp;
+ 		}
+-		prefix = wstrdup(pos + 1);
++		prefix = wstrdup(sep + 1);
+ 		ScanFiles(dir, prefix, (unsigned)-1, 0, variants);
+ 		wfree(dir);
+ 		wfree(prefix);
+diff --git a/src/main.c b/src/main.c
+index 8ddd033f..ea8fb206 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -765,12 +765,13 @@ static int real_main(int argc, char **argv)
+ #endif
+ 
+ 	if (w_global.locale) {
+-		char *ptr;
++		char *locale, *ptr;
+ 
+-		w_global.locale = wstrdup(w_global.locale);
+-		ptr = strchr(w_global.locale, '.');
++		locale = wstrdup(w_global.locale);
++		ptr = strchr(locale, '.');
+ 		if (ptr)
+ 			*ptr = 0;
++		w_global.locale = locale;
+ 	}
+ 
+ 	/* open display */
+diff --git a/src/misc.c b/src/misc.c
+index 948a657d..6396ff0d 100644
+--- a/src/misc.c
++++ b/src/misc.c
+@@ -383,15 +383,17 @@ char *ShrinkString(WMFont *font, const char *string, int width)
+ 
+ char *FindImage(const char *paths, const char *file)
+ {
+-	char *tmp, *path = NULL;
++	const char *colon;
++	char *path = NULL;
+ 
+-	tmp = strrchr(file, ':');
+-	if (tmp) {
+-		*tmp = 0;
+-		path = wfindfile(paths, file);
+-		*tmp = ':';
++	colon = strrchr(file, ':');
++	if (colon) {
++		char *name = wstrndup(file, colon - file);
++
++		path = wfindfile(paths, name);
++		wfree(name);
+ 	}
+-	if (!tmp || !path)
++	if (!path)
+ 		path = wfindfile(paths, file);
+ 
+ 	return path;
+diff --git a/util/wmmenugen_misc.c b/util/wmmenugen_misc.c
+index b59cfda9..35d608bb 100644
+--- a/util/wmmenugen_misc.c
++++ b/util/wmmenugen_misc.c
+@@ -144,8 +144,7 @@ Bool fileInPath(const char *file)
+ 	/* if it has a directory separator at random places,
+ 	 * we might know better.
+ 	 */
+-	p = strchr(file, '/');
+-	if (p)
++	if (strchr(file, '/'))
+ 		return False;
+ 
+ 	if (!path) {
+-- 
+2.56.1
+
