@@ -1,4 +1,4 @@
-From 190e75b31a443acee83e7a5f4bfb33b5d1b53a67 Mon Sep 17 00:00:00 2001
+From c319e5a8eb2e6ff651c0f3a39f6e30be575f4e25 Mon Sep 17 00:00:00 2001
 From: Rafael Ruscher <rruscher@gmail.com>
 Date: Sat, 19 Dec 2026 11:40:13 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
@@ -49,7 +49,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  docs/README.md                                |   3 +
  docs/guia-do-usuario.md                       |  19 +
  docs/sun-type6/01-diagnostico.md              |  75 ++
- docs/sun-type6/02-implementacao.md            | 224 ++++++
+ docs/sun-type6/02-implementacao.md            | 227 ++++++
  docs/sun-type6/03-validacao.md                | 250 ++++++
  pkgbuild/PKGBUILD                             |  25 +-
  po/POTFILES                                   |   2 +
@@ -67,7 +67,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  session/lib/big-wm-keyboard.sh                |  36 +
  session/lib/big-wm-send-key                   | 123 +++
  .../systemd/big-wm-sun-type6-check.service    |  21 +
- session/udev/70-big-wm-sun-type6-check.rules  |  10 +
+ session/udev/70-big-wm-sun-type6-check.rules  |  13 +
  tests/integration/idle.sh                     |   7 +-
  tests/integration/lock-compositor.sh          |   2 +-
  tests/run.sh                                  |  25 +-
@@ -77,7 +77,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  welcome/big-wm-welcome                        |   4 +-
  welcome/bigwmwelcome/ui.py                    |  18 +-
  welcome/po/big-wm-welcome.pot                 |   2 +-
- 36 files changed, 3613 insertions(+), 386 deletions(-)
+ 36 files changed, 3619 insertions(+), 386 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 docs/sun-type6/01-diagnostico.md
  create mode 100644 docs/sun-type6/02-implementacao.md
@@ -554,10 +554,10 @@ index 0000000..5e2e9a8
 +`~/.XCompose`.
 diff --git a/docs/sun-type6/02-implementacao.md b/docs/sun-type6/02-implementacao.md
 new file mode 100644
-index 0000000..cc9b134
+index 0000000..fe01513
 --- /dev/null
 +++ b/docs/sun-type6/02-implementacao.md
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,227 @@
 +# Sun Type 6 USB: implementação
 +
 +Nada residente foi acrescentado. Cada tecla é atendida por quem já a recebe:
@@ -720,7 +720,10 @@ index 0000000..cc9b134
 +2. **Ao conectar o teclado**, a regra `70-big-wm-sun-type6-check.rules` do
 +   udev, que só casa o `0430:0005`, pede ao systemd --user de cada conta o
 +   `big-wm-sun-type6-check.service` (`SYSTEMD_USER_WANTS`). A unidade só age
-+   nas sessões Big WindowMaker, como os autostarts.
++   nas sessões Big WindowMaker, como os autostarts. A regra casa o `eventN`
++   do teclado, não o dispositivo USB: o evento do USB chega antes de o
++   `eventN` existir, e o systemd só pede o serviço depois que o udev acaba o
++   `eventN`, com o hwdb da lua já aplicado.
 +
 +O `suggest` avisa só se as três coisas forem verdade: um Sun Type 6 USB está
 +conectado, a lua dele ainda não é `coffee` no udev e o pacote não está
@@ -4941,19 +4944,22 @@ index 0000000..805ea6d
 +ExecStart=/usr/bin/big-wm-keyboard suggest
 diff --git a/session/udev/70-big-wm-sun-type6-check.rules b/session/udev/70-big-wm-sun-type6-check.rules
 new file mode 100644
-index 0000000..0bc6b91
+index 0000000..02397da
 --- /dev/null
 +++ b/session/udev/70-big-wm-sun-type6-check.rules
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,13 @@
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
 +# Sun Type 6 USB (0430:0005) conectado: o systemd --user de cada conta roda o
 +# big-wm-sun-type6-check.service, que sugere o pacote big-wm-sun-type6 se a
 +# tecla da lua ainda puder desligar o computador. Nenhum outro dispositivo.
++# Casa o eventN do teclado, não o dispositivo USB: o evento do USB chega antes
++# de o eventN existir, e o systemd só pede o serviço depois que o udev acaba
++# o eventN (com o hwdb da lua já aplicado), que é o que o suggest confere.
 +# A etiqueta "systemd" vale em todo evento menos o remove: sem ela num
 +# "change", o systemd daria o dispositivo por desconectado.
-+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", \
-+  ATTR{idVendor}=="0430", ATTR{idProduct}=="0005", \
++ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", \
++  ATTRS{idVendor}=="0430", ATTRS{idProduct}=="0005", \
 +  TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="big-wm-sun-type6-check.service"
 diff --git a/tests/integration/idle.sh b/tests/integration/idle.sh
 index 1b7a5ef..d0d3aad 100755
@@ -5342,7 +5348,7 @@ index 0000000..4979373
 +exit "$status"
 diff --git a/tests/sun-type6/profile.sh b/tests/sun-type6/profile.sh
 new file mode 100755
-index 0000000..6eb9c61
+index 0000000..1d29f97
 --- /dev/null
 +++ b/tests/sun-type6/profile.sh
 @@ -0,0 +1,380 @@
@@ -5615,9 +5621,9 @@ index 0000000..6eb9c61
 +# Ele é opcional: a sessão o sugere só a quem tem o teclado conectado.
 +check "PKGBUILD: o big-wm-sun-type6 é opcional, não dependência" \
 +	"$(grep -c "^		'big-wm-sun-type6'\$" pkgbuild/PKGBUILD)|$(grep -c "^		'big-wm-sun-type6: " pkgbuild/PKGBUILD)" "0|1"
-+check "regra do udev: só o 0430:0005, para o systemd --user" \
++check "regra do udev: só o eventN do 0430:0005, para o systemd --user" \
 +	"$(grep -v '^#' session/udev/70-big-wm-sun-type6-check.rules | tr -d '\\\n' | tr -s ' ')" \
-+	'ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0430", ATTR{idProduct}=="0005", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="big-wm-sun-type6-check.service"'
++	'ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="0430", ATTRS{idProduct}=="0005", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="big-wm-sun-type6-check.service"'
 +check "unidade e autostart: big-wm-keyboard suggest" \
 +	"$(grep -h '^Exec' session/systemd/big-wm-sun-type6-check.service session/autostart/big-wm-sun-type6-check.desktop | tr '\n' '|')" \
 +	"ExecCondition=/bin/sh -c 'case \":\$\${XDG_CURRENT_DESKTOP}:\" in *:WindowMaker:*|*:wlmaker:*) exit 0 ;; esac; exit 1'|ExecStart=/usr/bin/big-wm-keyboard suggest|Exec=big-wm-keyboard suggest|"

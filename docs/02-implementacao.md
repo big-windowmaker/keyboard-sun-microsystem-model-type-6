@@ -160,7 +160,10 @@ residente:
 2. **Ao conectar o teclado**, a regra `70-big-wm-sun-type6-check.rules` do
    udev, que só casa o `0430:0005`, pede ao systemd --user de cada conta o
    `big-wm-sun-type6-check.service` (`SYSTEMD_USER_WANTS`). A unidade só age
-   nas sessões Big WindowMaker, como os autostarts.
+   nas sessões Big WindowMaker, como os autostarts. A regra casa o `eventN`
+   do teclado, não o dispositivo USB: o evento do USB chega antes de o
+   `eventN` existir, e o systemd só pede o serviço depois que o udev acaba o
+   `eventN`, com o hwdb da lua já aplicado.
 
 O `suggest` avisa só se as três coisas forem verdade: um Sun Type 6 USB está
 conectado, a lua dele ainda não é `coffee` no udev e o pacote não está
