@@ -172,10 +172,15 @@ notificação crítica, que fica na tela, com dois botões:
 | Instalar | Abre o `pamac-installer big-wm-sun-type6`; sem o pamac, um terminal com `sudo pacman -S big-wm-sun-type6` |
 | Não avisar mais | Grava `~/.config/big-wm/migrations/special-keys-sun-type6-suggest`; apague o arquivo para voltar a ser avisado |
 
-Um aviso por vez: se o login e o udev chamarem juntos, o segundo sai. No
-login, o servidor de notificações pode subir depois do autostart, e o
-`suggest` tenta de novo por meio minuto. O `big-wm-keyboard status` também
-diz para instalar o pacote quando a lua está sem proteção e ele falta.
+Um aviso por vez: se o login e o udev chamarem juntos, o segundo sai. A
+trava (`$XDG_RUNTIME_DIR/big-wm-sun-type6-suggest.lock`) é pega antes de
+tudo, e as três condições e a marca do **Não avisar mais** são conferidas com
+ela; a marca é gravada antes de soltá-la. O arquivo da trava é aberto sem
+seguir link e sem truncar. **Instalar** espera o instalador fechar: chamado
+pelo serviço do udev, o systemd encerraria junto com o serviço o que ficasse
+rodando. No login, o servidor de notificações pode subir depois do autostart,
+e o `suggest` tenta de novo por meio minuto. O `big-wm-keyboard status`
+também diz para instalar o pacote quando a lua está sem proteção e ele falta.
 
 ## Desfazer
 
