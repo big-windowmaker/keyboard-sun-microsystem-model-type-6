@@ -249,7 +249,7 @@ junto, como na seção seguinte.
 
 ### As teclas no Big WindowMaker
 
-Vêm nos pacotes `big-wm-session` (compilado do big-wm `76a0c9e` em diante),
+Vêm no Big WindowMaker 1.4.0 (RC 2), nos pacotes `big-wm-session`,
 `wlmaker` (`1:0.8.r96.g5576886-29` ou mais novo) e `windowmaker`
 (`1:0.96.0.r130.g558e67f-29` ou mais novo): os patches já entraram no
 [big-wm](https://github.com/big-windowmaker/big-wm/pull/102) e no
