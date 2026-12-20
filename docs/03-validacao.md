@@ -100,7 +100,7 @@ AltGr+E faz `°`, o que mostra que as opções do Sun não passam para os outros
 | Sem o Sun conectado | `status` informa; nada falha |
 | Sem `ddcutil`, `brightnessctl`, `notify-send` ou monitor com DDC/CI | Avisa uma vez e segue |
 
-Os pacotes `windowmaker` -29, `wlmaker` -28 e os do `big-wm` foram compilados
+Os pacotes `windowmaker` -29, `wlmaker` -29 e os do `big-wm` foram compilados
 com o `makepkg` antes da [revisão](#revisão); os ensaios desta página são
 dessa versão. Os testes próprios do Window Maker e do wlmaker (30 de 30)
 passaram. Com os binários extraídos dos pacotes, a área de trabalho, o som, o

@@ -206,7 +206,7 @@ tecla com o teclado tomado por um programa de captura.
 | Arquitetura | `any` (só arquivos de configuração) |
 | Depende de | `systemd` (o udev e o `systemd-hwdb`) |
 | Compilar | `git`; testes: `xkeyboard-config` e `shellcheck` |
-| Opcionais | `xorg-server`, `big-wm-session`, `wlmaker` (`1:0.8.r96.g5576886-28` ou mais novo), `windowmaker` (`1:0.96.0.r130.g558e67f-29` ou mais novo) |
+| Opcionais | `xorg-server`, `big-wm-session`, `wlmaker` (`1:0.8.r96.g5576886-29` ou mais novo), `windowmaker` (`1:0.96.0.r130.g558e67f-29` ou mais novo) |
 | No Big WindowMaker | Opcional do `big-wm-session`, não dependência: a sessão o sugere só com o teclado conectado (`big-wm-keyboard suggest`) |
 | Testes no `check()` | 26: o hwdb compilado muda só a lua do `0430:0005`, as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
 | Ao instalar ou atualizar | Recompila o hwdb (`systemd-hwdb --usr update`) e relê só os eventos do Sun conectado: a lua vale na hora |
@@ -246,7 +246,7 @@ junto, como na seção seguinte.
 
 ### As teclas no Big WindowMaker
 
-Virão nos pacotes `big-wm-session`, `wlmaker` (`1:0.8.r96.g5576886-28` ou mais
+Virão nos pacotes `big-wm-session`, `wlmaker` (`1:0.8.r96.g5576886-29` ou mais
 novo) e `windowmaker` (`1:0.96.0.r130.g558e67f-29` ou mais novo) quando os
 patches forem aceitos no [big-wm](https://github.com/big-windowmaker/big-wm) e
 no [packages](https://github.com/big-windowmaker/packages). Até lá, os pacotes
@@ -429,7 +429,7 @@ teclas do seu perfil, `big-wm-keyboard undo`; para o resto, veja
 | `pacman`: *exists in filesystem (owned by big-wm-session)* | O `big-wm-session` instalado é de uma versão anterior destes patches. Instale os quatro pacotes juntos, num só `pacman -U` ([como](#as-teclas-no-big-windowmaker)). |
 | O passo 3 não dá `coffee` | Desconecte e conecte o teclado. Se continuar, veja se existe um `/etc/udev/hwdb.bin` (`pacman -Qo /etc/udev/hwdb.bin` diz que é de ninguém): ele vale no lugar do hwdb do sistema. Apague-o e rode `sudo systemd-hwdb --usr update`. |
 | O aviso "Teclado Sun Type 6 USB conectado" não aparece | Ele só aparece nas sessões Big WindowMaker com os patches, com a lua sem proteção e sem o pacote; e não depois de **Não avisar mais** (veja [Desfazer](#-desfazer)). `big-wm-keyboard suggest` chama de novo. |
-| `big-wm-keyboard status` diz "wlmaker: não tem as teclas especiais" | O wlmaker instalado é anterior ao `-28`: instale o do passo 5. |
+| `big-wm-keyboard status` diz "wlmaker: não tem as teclas especiais" | O wlmaker instalado é anterior ao `-29`: instale o do passo 5. |
 | Copy num terminal envia Ctrl+C | O terminal não está na lista. Acrescente-o no `match` de uma seção `[terminal]` do seu `~/.config/big-wm/app-keys.conf`. |
 | Compose não compõe no X11 | Confira se o `xorg-server` está instalado e se o arquivo `/usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` existe; sem layout no `localectl`, a Compose só neste teclado precisa do `xorg-xinput`. Saia da sessão e entre de novo. |
 | ´ e c dão ć no VSCodium (Wayland) | O `Keyboard.AcuteCedilla` do `~/.config/wlmaker/Config.plist` deve ser `"Chromium"` (o padrão em português) ou `"Always"`. |

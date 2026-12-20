@@ -1,4 +1,4 @@
 # shellcheck shell=bash
 # Revisões em que os patches aplicam (main de cada repositório).
-BIGWM_COMMIT=b7ec615beb620b911939dfd21b42b7e40c72cfa6
-PACKAGES_COMMIT=8ad58ef3f99e6b4052dcb0815b5fbf614849c340
+BIGWM_COMMIT=2d0939e201d9bfcd2aac7ad3675319a4b7790283
+PACKAGES_COMMIT=a5e3dcb2e76eca17f2efae4f2a19251668496f1a
