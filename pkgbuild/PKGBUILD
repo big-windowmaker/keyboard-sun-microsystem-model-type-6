@@ -34,7 +34,7 @@ checkdepends=('xkeyboard-config' 'shellcheck')
 optdepends=(
 	'xorg-server: Compose e euro (AltGr+4) neste teclado na sessão X11'
 	'big-wm-session: o que cada tecla faz nas sessões do Big WindowMaker (volume, brilho, Copiar, Colar, Desfazer, Ajuda...)'
-	'wlmaker: as teclas na sessão Wayland (1:0.8.r96.g5576886-28 ou mais novo)'
+	'wlmaker: as teclas na sessão Wayland (1:0.8.r96.g5576886-29 ou mais novo)'
 	'windowmaker: as teclas na sessão X11 (1:0.96.0.r130.g558e67f-29 ou mais novo)'
 )
 install=big-wm-sun-type6.install

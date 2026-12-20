@@ -102,7 +102,8 @@ AltGr+E faz `°`, o que mostra que as opções do Sun não passam para os outros
 
 Os pacotes `windowmaker` -29, `wlmaker` -28 e os do `big-wm` foram compilados
 com o `makepkg` antes da [revisão](#revisão); os ensaios desta página são
-dessa versão. Os testes próprios do Window Maker e do wlmaker (30 de 30)
+dessa versão. Esse `wlmaker` -28 local é o que o packages publicou como -29,
+com os mesmos 0234 e 0235: o -28 do packages já tinha saído, sem eles. Os testes próprios do Window Maker e do wlmaker (30 de 30)
 passaram. Com os binários extraídos dos pacotes, a área de trabalho, o som, o
 brilho, os acentos, a edição e a lua passaram de novo nas duas sessões. O
 `pacman -U --print` aceita o conjunto por cima do instalado; **a instalação em
