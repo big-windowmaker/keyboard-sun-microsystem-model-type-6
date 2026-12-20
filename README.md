@@ -50,8 +50,11 @@ O pacote **não vem instalado com o Big WindowMaker**: só quem tem o teclado
 precisa dele. Quando um Sun Type 6 USB é conectado (ou já está conectado no
 login) e o pacote falta, a sessão mostra um aviso com o botão **Instalar**.
 
-Os patches ficam aqui prontos para `git am`, com um CI que os aplica, roda os
-testes e compila os pacotes.
+Os patches já entraram no big-wm
+([#102](https://github.com/big-windowmaker/big-wm/pull/102)) e no packages
+([#81](https://github.com/big-windowmaker/packages/pull/81)). Eles continuam
+aqui, prontos para `git am` sobre as revisões de `patches/BASE`, com um CI que
+os aplica, roda os testes e compila os pacotes.
 
 ## 📸 Capturas
 
@@ -246,11 +249,14 @@ junto, como na seção seguinte.
 
 ### As teclas no Big WindowMaker
 
-Virão nos pacotes `big-wm-session`, `wlmaker` (`1:0.8.r96.g5576886-29` ou mais
-novo) e `windowmaker` (`1:0.96.0.r130.g558e67f-29` ou mais novo) quando os
-patches forem aceitos no [big-wm](https://github.com/big-windowmaker/big-wm) e
-no [packages](https://github.com/big-windowmaker/packages). Até lá, os pacotes
-saem daqui. Compile os quatro e instale-os numa transação só do `pacman`: um
+Vêm nos pacotes `big-wm-session` (compilado do big-wm `76a0c9e` em diante),
+`wlmaker` (`1:0.8.r96.g5576886-29` ou mais novo) e `windowmaker`
+(`1:0.96.0.r130.g558e67f-29` ou mais novo): os patches já entraram no
+[big-wm](https://github.com/big-windowmaker/big-wm/pull/102) e no
+[packages](https://github.com/big-windowmaker/packages/pull/81). Quando o
+repositório `[big-wm]` trouxer essas versões, basta `sudo pacman -Syu` (e o
+`big-wm-sun-type6`, se você tem o teclado). Até lá, os pacotes saem daqui.
+Compile os quatro e instale-os numa transação só do `pacman`: um
 `big-wm-session` de uma versão anterior destes patches, que ainda tinha o
 hwdb e o arquivo do Xorg, passa os dois ao `big-wm-sun-type6` sem conflito.
 O `big-wm-session` novo não depende do `big-wm-sun-type6`; quem não tem o
@@ -600,8 +606,9 @@ This repository also holds the patches for
 [big-wm](https://github.com/big-windowmaker/big-wm) and
 [packages](https://github.com/big-windowmaker/packages), ready for `git am`,
 and a CI that applies them, runs the tests and builds the package and the
-patched big-wm, wlmaker and Window Maker. Until the patches are merged, build
-those packages from here (`tools/prepare.sh` and `makepkg`) and install them
+patched big-wm, wlmaker and Window Maker. The patches are merged into big-wm
+(#102) and packages (#81). Until the `[big-wm]` package repository ships
+those versions, build the packages from here (`tools/prepare.sh` and `makepkg`) and install them
 together with `big-wm-sun-type6` in a single `pacman -U`. The documentation
 in `docs/` is in Brazilian Portuguese.
 
