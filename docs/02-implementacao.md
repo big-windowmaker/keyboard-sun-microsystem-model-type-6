@@ -18,8 +18,10 @@ flowchart LR
 
 O `big-wm-sun-type6` é o pacote do repositório
 [keyboard-sun-microsystem-model-type-6](https://github.com/big-windowmaker/keyboard-sun-microsystem-model-type-6):
-serve em qualquer Arch ou Manjaro, e o `big-wm-session` depende dele. Os
-outros arquivos são do big-wm.
+serve em qualquer Arch ou Manjaro. Só quem tem o teclado precisa dele: o
+`big-wm-session` não depende dele e o sugere quando o teclado está conectado
+(veja [A sugestão do pacote](#a-sugestão-do-pacote)). Os outros arquivos são
+do big-wm.
 
 | Arquivo | Pacote | Papel |
 |---|---|---|
@@ -30,7 +32,10 @@ outros arquivos são do big-wm.
 | `session/bin/big-wm-app-key` | big-wm-session | X11: digita o atalho da regra (xdotool) |
 | `session/lib/big-wm-send-key` | big-wm-session | X11: `native` entrega a tecla à janela por `XSendEvent` |
 | `session/bin/big-wm-media` | big-wm-session | Volume, mudo e brilho com o valor confirmado |
-| `session/bin/big-wm-keyboard` | big-wm-session | Perfil do usuário: estado, pôr, tirar, migrar |
+| `session/bin/big-wm-keyboard` | big-wm-session | Perfil do usuário: estado, pôr, tirar, migrar; `suggest` oferece o `big-wm-sun-type6` a quem tem o teclado |
+| `session/udev/70-big-wm-sun-type6-check.rules` | big-wm-session | Ao conectar o `0430:0005`, pede ao systemd --user o `big-wm-sun-type6-check.service` |
+| `session/systemd/big-wm-sun-type6-check.service` | big-wm-session | `big-wm-keyboard suggest`, só nas sessões Big WindowMaker |
+| `session/autostart/big-wm-sun-type6-check.desktop` | big-wm-session | O mesmo no login |
 | `session/bin/big-wm-lock` | big-wm-session | Um bloqueio só por vez e aviso quando falha |
 | `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout, modelo ou opções |
 | `wlmaker` 0234, 0235 | packages | Ações e opções novas do compositor |
@@ -144,12 +149,48 @@ vez por conta:
 
 A sincronização do WPrefs não mexe nestas teclas.
 
+## A sugestão do pacote
+
+O `big-wm-sun-type6` não vem instalado com o Big WindowMaker: só serve a quem
+tem o teclado. A sessão o oferece quando ele faz falta, sem processo
+residente:
+
+1. **No login**, o autostart `big-wm-sun-type6-check` roda o
+   `big-wm-keyboard suggest`.
+2. **Ao conectar o teclado**, a regra `70-big-wm-sun-type6-check.rules` do
+   udev, que só casa o `0430:0005`, pede ao systemd --user de cada conta o
+   `big-wm-sun-type6-check.service` (`SYSTEMD_USER_WANTS`). A unidade só age
+   nas sessões Big WindowMaker, como os autostarts. A regra casa o `eventN`
+   do teclado, não o dispositivo USB: o evento do USB chega antes de o
+   `eventN` existir, e o systemd só pede o serviço depois que o udev acaba o
+   `eventN`, com o hwdb da lua já aplicado.
+
+O `suggest` avisa só se as três coisas forem verdade: um Sun Type 6 USB está
+conectado, a lua dele ainda não é `coffee` no udev e o pacote não está
+instalado (`pacman -Qq`). Sem sessão gráfica, não faz nada. O aviso é uma
+notificação crítica, que fica na tela, com dois botões:
+
+| Botão | O que faz |
+|---|---|
+| Instalar | Abre o `pamac-installer big-wm-sun-type6`; sem o pamac, um terminal com `sudo pacman -S big-wm-sun-type6` |
+| Não avisar mais | Grava `~/.config/big-wm/migrations/special-keys-sun-type6-suggest`; apague o arquivo para voltar a ser avisado |
+
+Um aviso por vez: se o login e o udev chamarem juntos, o segundo sai. A
+trava (`$XDG_RUNTIME_DIR/big-wm-sun-type6-suggest.lock`) é pega antes de
+tudo, e as três condições e a marca do **Não avisar mais** são conferidas com
+ela; a marca é gravada antes de soltá-la. O arquivo da trava é aberto sem
+seguir link e sem truncar. **Instalar** espera o instalador fechar: chamado
+pelo serviço do udev, o systemd encerraria junto com o serviço o que ficasse
+rodando. No login, o servidor de notificações pode subir depois do autostart,
+e o `suggest` tenta de novo por meio minuto. O `big-wm-keyboard status`
+também diz para instalar o pacote quando a lua está sem proteção e ele falta.
+
 ## Desfazer
 
 | O quê | Como |
 |---|---|
 | Na conta | `big-wm-keyboard undo` (tira só o que foi posto) |
-| O pacote, fora do Big WindowMaker | `sudo pacman -R big-wm-sun-type6` (no Big WindowMaker o `big-wm-session` depende dele; use as linhas de baixo). **A tecla volta a desligar o computador.** |
+| O pacote | `sudo pacman -R big-wm-sun-type6`. **A tecla volta a desligar o computador**, e a sessão volta a sugerir o pacote enquanto o teclado estiver conectado (Não avisar mais para isso). |
 | A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb --usr update` e reconectar o teclado. **A tecla volta a desligar o computador.** |
 | Compose no X11 | `NoExtract = usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` no `/etc/pacman.conf` e `sudo rm /usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf`. Sem o arquivo, a sessão também não põe as opções. Um `InputClass` em `/etc/X11/xorg.conf.d` não serve: o Xorg lê o `/usr/share` depois. |
 

@@ -122,8 +122,9 @@ jobs:
 
       - name: Vindo de um big-wm-session que tinha os arquivos
         # Uma versão anterior dos patches punha o hwdb e o Xorg no
-        # big-wm-session. Sozinho, o big-wm-sun-type6 bate nos arquivos dele;
-        # numa transação só com o big-wm-session novo, os arquivos passam.
+        # big-wm-session. Sozinho, o big-wm-sun-type6 bate nos arquivos dele.
+        # O big-wm-session novo não depende dele (é opcional): atualizado
+        # antes, ou na mesma transação, os arquivos passam.
         run: |
           fail() { echo "::error::$*"; exit 1; }
           for v in 1 2; do
@@ -141,23 +142,35 @@ jobs:
                 echo '  install -Dm644 /dev/null "$pkgdir/usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf"'
                 echo '}'
               else
-                echo 'depends=(big-wm-sun-type6)'
+                echo "optdepends=('big-wm-sun-type6: teclado Sun Type 6 USB')"
                 echo 'package() { :; }'
               fi
             } >"/tmp/session-$v/PKGBUILD"
             chown -R builder: "/tmp/session-$v"
-            # --nodeps: o big-wm-sun-type6 da versão 2 só existe no pacman -U.
-            su builder -c "cd /tmp/session-$v && makepkg --noconfirm --nodeps"
+            su builder -c "cd /tmp/session-$v && makepkg --noconfirm"
           done
+          sun=$(ls pkgbuild/big-wm-sun-type6-*.pkg.tar.zst)
+          moon() {
+            [ "$(pacman -Qqo /usr/lib/udev/hwdb.d/61-big-wm-sun-type6.hwdb)" = big-wm-sun-type6 ] ||
+              fail "$1: o hwdb não passou ao big-wm-sun-type6"
+            [ "$(systemd-hwdb query 'evdev:input:b0003v0430p0005e0110-e0,1,4,11,14')" = KEYBOARD_KEY_70066=coffee ] ||
+              fail "$1: a lua não está no hwdb depois da troca"
+          }
           pacman -U --noconfirm /tmp/session-1/*.pkg.tar.zst
-          if pacman -U --noconfirm pkgbuild/big-wm-sun-type6-*.pkg.tar.zst; then
+          if pacman -U --noconfirm "$sun"; then
             fail "instalou por cima dos arquivos do big-wm-session antigo"
           fi
-          pacman -U --noconfirm /tmp/session-2/*.pkg.tar.zst pkgbuild/big-wm-sun-type6-*.pkg.tar.zst
-          [ "$(pacman -Qqo /usr/lib/udev/hwdb.d/61-big-wm-sun-type6.hwdb)" = big-wm-sun-type6 ] ||
-            fail "o hwdb não passou ao big-wm-sun-type6"
-          [ "$(systemd-hwdb query 'evdev:input:b0003v0430p0005e0110-e0,1,4,11,14')" = KEYBOARD_KEY_70066=coffee ] ||
-            fail "a lua não está no hwdb depois da troca"
+          # O big-wm-session novo sozinho: não puxa o big-wm-sun-type6.
+          pacman -U --noconfirm /tmp/session-2/*.pkg.tar.zst
+          ! pacman -Q big-wm-sun-type6 2>/dev/null || fail "o big-wm-session puxou o big-wm-sun-type6"
+          [ ! -e /usr/lib/udev/hwdb.d/61-big-wm-sun-type6.hwdb ] || fail "o hwdb ficou sem dono"
+          pacman -U --noconfirm "$sun"
+          moon "depois do big-wm-session"
+          # De novo, os dois numa transação só.
+          pacman -R --noconfirm big-wm-sun-type6
+          pacman -U --noconfirm /tmp/session-1/*.pkg.tar.zst
+          pacman -U --noconfirm /tmp/session-2/*.pkg.tar.zst "$sun"
+          moon "na mesma transação"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

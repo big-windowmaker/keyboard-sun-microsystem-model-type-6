@@ -1,4 +1,4 @@
-From db425e7ad92092e40936430cd3d2447251ba03d7 Mon Sep 17 00:00:00 2001
+From c319e5a8eb2e6ff651c0f3a39f6e30be575f4e25 Mon Sep 17 00:00:00 2001
 From: Rafael Ruscher <rruscher@gmail.com>
 Date: Sat, 19 Dec 2026 11:40:13 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
@@ -13,7 +13,13 @@ O Sun Type 6 USB (0430:0005) inteiro nas duas sessões:
   A regra de hwdb que a troca por KEY_COFFEE (bloquear a tela) e a
   Compose e o € só neste teclado no X11 (xorg.conf.d) vêm no pacote
   big-wm-sun-type6 (repositório keyboard-sun-microsystem-model-type-6),
-  do qual o big-wm-session passa a depender.
+  opcional: só quem tem o teclado precisa dele. Com o teclado conectado,
+  a lua sem proteção e o pacote ausente, a sessão o sugere num aviso com
+  Instalar (pamac) e Não avisar mais (big-wm-keyboard suggest): no login,
+  pelo autostart big-wm-sun-type6-check; ao conectar, pela regra
+  70-big-wm-sun-type6-check.rules do udev, que pede ao systemd --user o
+  big-wm-sun-type6-check.service. Sem processo residente, só nas sessões
+  Big WindowMaker.
 - Help, Stop, Again, Props, Undo, Front, Copy, Open, Paste, Find e Cut
   fazem o que está escrito nelas, por aplicativo (app-keys.conf): AppKey
   no wlmaker, big-wm-app-key (xdotool) no X11; "native" entrega a tecla
@@ -23,66 +29,72 @@ O Sun Type 6 USB (0430:0005) inteiro nas duas sessões:
   foco com Shift (brightnessctl ou ddcutil), com o valor na tela.
 - big-wm-lock: um bloqueio só por vez e aviso quando nenhum bloqueador
   abre.
-- big-wm-keyboard: estado, pôr, tirar e migrar o perfil da conta; o
+- big-wm-keyboard: estado, pôr, tirar, migrar e sugerir; o
   firstrun migra uma vez as contas que já existem. O que entra fica
   anotado, e o undo tira só isso. Põe o ~/.XCompose com o ç em pt_BR.
 - No X11, a sessão devolve ao Sun as opções do Xorg depois do setxkbmap
   global, enquanto o arquivo do big-wm-sun-type6 existir.
 
 Testes em tests/sun-type6 (bloqueio, mídia e perfil) e documentação em
-docs/sun-type6. Precisa do big-wm-sun-type6, do wlmaker -28 e do
-windowmaker -29 do packages.
+docs/sun-type6. Precisa do wlmaker -28 e do windowmaker -29 do packages;
+o big-wm-sun-type6 é opcional.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- Makefile                             |   6 +
- README.md                            |  34 +-
- data/GNUstep/Defaults/WindowMaker    |  27 ++
- data/app-keys.conf                   |  95 +++++
- data/wlmaker/Config.plist.in         |  48 ++-
- docs/README.md                       |   3 +
- docs/guia-do-usuario.md              |  19 +
- docs/sun-type6/01-diagnostico.md     |  75 ++++
- docs/sun-type6/02-implementacao.md   | 186 +++++++++
- docs/sun-type6/03-validacao.md       | 248 ++++++++++++
- pkgbuild/PKGBUILD                    |  26 +-
- po/POTFILES                          |   2 +
- po/big-wm.pot                        | 307 +++++++++-----
- po/es.po                             | 313 ++++++++------
- po/pt_BR.po                          | 311 +++++++++-----
- session/bin/big-wm-app-key           | 178 ++++++++
- session/bin/big-wm-firstrun          |  22 +-
- session/bin/big-wm-keyboard          | 586 +++++++++++++++++++++++++++
- session/bin/big-wm-lock              |  62 ++-
- session/bin/big-wm-media             | 307 ++++++++++++++
- session/bin/big-wm-open              |  12 +-
- session/bin/startbigwm               |   4 +-
- session/lib/big-wm-keyboard.sh       |  36 ++
- session/lib/big-wm-send-key          | 123 ++++++
- tests/integration/idle.sh            |   7 +-
- tests/integration/lock-compositor.sh |   2 +-
- tests/run.sh                         |  23 +-
- tests/sun-type6/lock.sh              |  89 ++++
- tests/sun-type6/media.sh             | 158 ++++++++
- tests/sun-type6/profile.sh           | 300 ++++++++++++++
- welcome/big-wm-welcome               |   4 +-
- welcome/bigwmwelcome/ui.py           |  18 +-
- welcome/po/big-wm-welcome.pot        |   2 +-
- 33 files changed, 3248 insertions(+), 385 deletions(-)
+ Makefile                                      |  11 +
+ README.md                                     |  37 +-
+ data/GNUstep/Defaults/WindowMaker             |  27 +
+ data/app-keys.conf                            |  95 +++
+ data/wlmaker/Config.plist.in                  |  48 +-
+ docs/README.md                                |   3 +
+ docs/guia-do-usuario.md                       |  19 +
+ docs/sun-type6/01-diagnostico.md              |  75 ++
+ docs/sun-type6/02-implementacao.md            | 227 ++++++
+ docs/sun-type6/03-validacao.md                | 250 ++++++
+ pkgbuild/PKGBUILD                             |  25 +-
+ po/POTFILES                                   |   2 +
+ po/big-wm.pot                                 | 331 +++++---
+ po/es.po                                      | 337 ++++++---
+ po/pt_BR.po                                   | 335 ++++++---
+ .../autostart/big-wm-sun-type6-check.desktop  |  10 +
+ session/bin/big-wm-app-key                    | 178 +++++
+ session/bin/big-wm-firstrun                   |  22 +-
+ session/bin/big-wm-keyboard                   | 710 ++++++++++++++++++
+ session/bin/big-wm-lock                       |  62 +-
+ session/bin/big-wm-media                      | 307 ++++++++
+ session/bin/big-wm-open                       |  12 +-
+ session/bin/startbigwm                        |   4 +-
+ session/lib/big-wm-keyboard.sh                |  36 +
+ session/lib/big-wm-send-key                   | 123 +++
+ .../systemd/big-wm-sun-type6-check.service    |  21 +
+ session/udev/70-big-wm-sun-type6-check.rules  |  13 +
+ tests/integration/idle.sh                     |   7 +-
+ tests/integration/lock-compositor.sh          |   2 +-
+ tests/run.sh                                  |  25 +-
+ tests/sun-type6/lock.sh                       |  89 +++
+ tests/sun-type6/media.sh                      | 158 ++++
+ tests/sun-type6/profile.sh                    | 380 ++++++++++
+ welcome/big-wm-welcome                        |   4 +-
+ welcome/bigwmwelcome/ui.py                    |  18 +-
+ welcome/po/big-wm-welcome.pot                 |   2 +-
+ 36 files changed, 3619 insertions(+), 386 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 docs/sun-type6/01-diagnostico.md
  create mode 100644 docs/sun-type6/02-implementacao.md
  create mode 100644 docs/sun-type6/03-validacao.md
+ create mode 100644 session/autostart/big-wm-sun-type6-check.desktop
  create mode 100755 session/bin/big-wm-app-key
  create mode 100755 session/bin/big-wm-keyboard
  create mode 100755 session/bin/big-wm-media
  create mode 100755 session/lib/big-wm-send-key
+ create mode 100644 session/systemd/big-wm-sun-type6-check.service
+ create mode 100644 session/udev/70-big-wm-sun-type6-check.rules
  create mode 100755 tests/sun-type6/lock.sh
  create mode 100755 tests/sun-type6/media.sh
  create mode 100755 tests/sun-type6/profile.sh
 
 diff --git a/Makefile b/Makefile
-index efb103d..63b002c 100644
+index efb103d..595ed55 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -44,6 +44,7 @@ SESSION_BIN = startbigwm big-wm-firstrun big-wm-session-ctl big-wm-open big-wm-n
@@ -101,22 +113,27 @@ index efb103d..63b002c 100644
  	# Aplicativos de terceiros que falhavam calados nas sessões (HPLIP sem
  	# PyQt5, scrcpy sem aparelho, UxPlay sem Avahi/firewall): entradas de
  	# menu próprias (OnlyShowIn=WindowMaker;wlmaker) que chamam os wrappers;
-@@ -441,6 +443,10 @@ install-session: $(MIC_TRAY)
+@@ -441,6 +443,15 @@ install-session: $(MIC_TRAY)
  	sed -f data/dunstrc-dark.sed data/dunstrc >$(DESTDIR)$(PKGDATADIR)/dunstrc-dark
  	chmod 644 $(DESTDIR)$(PKGDATADIR)/dunstrc-dark
  	$(INSTALL_DATA) data/picom.conf $(DESTDIR)$(PKGDATADIR)/picom.conf
 +	# Teclas especiais do Sun Type 6 USB e de outros teclados: o que cada uma
 +	# faz em cada aplicativo (as duas sessões). A lua que bloqueia em vez de
-+	# desligar (udev) e a tecla Compose só nele (Xorg) vêm no big-wm-sun-type6.
++	# desligar (udev) e a tecla Compose só nele (Xorg) vêm no big-wm-sun-type6,
++	# opcional: com o teclado conectado e sem o pacote, a sessão o sugere (no
++	# login, o autostart; ao conectar, a regra do udev pede ao systemd --user o
++	# big-wm-sun-type6-check.service).
 +	$(INSTALL_DATA) data/app-keys.conf $(DESTDIR)$(PKGDATADIR)/app-keys.conf
++	$(INSTALL_DATA) session/udev/70-big-wm-sun-type6-check.rules $(DESTDIR)$(LIBDIR)/udev/rules.d/70-big-wm-sun-type6-check.rules
++	$(INSTALL_DATA) session/systemd/big-wm-sun-type6-check.service $(DESTDIR)$(LIBDIR)/systemd/user/big-wm-sun-type6-check.service
  	$(INSTALL_DATA) data/fastfetch/ascii-art $(DESTDIR)$(PKGDATADIR)/fastfetch/ascii-art
  	$(INSTALL_DATA) data/fastfetch/config.jsonc $(DESTDIR)$(PKGDATADIR)/fastfetch/config.jsonc
  	$(INSTALL_DATA) data/identity/big-wm.conf $(DESTDIR)$(DATADIR)/desktop-identity/big-wm.conf
 diff --git a/README.md b/README.md
-index 02f42e9..9f1d1a5 100644
+index 02f42e9..f567958 100644
 --- a/README.md
 +++ b/README.md
-@@ -566,7 +566,20 @@ tecla do Windows (Mod4); Alt é Mod1.
+@@ -566,7 +566,23 @@ tecla do Windows (Mod4); Alt é Mod1.
  | Ampliar a tela / voltar ao normal | Ctrl+Alt+roda (com o picom) | Ctrl+Alt+roda / Ctrl+Alt+0 |
  | Aba do Dock com Abas | Super+Alt+1…9, Super+Alt+PgUp/PgDn | Super+Alt+1…9, Super+Alt+PgUp/PgDn |
  | Leitor de tela (Orca) liga/desliga | Super+Alt+S | Super+Alt+S (lê o que tem foco; os comandos da tecla Orca ainda não) |
@@ -130,7 +147,10 @@ index 02f42e9..9f1d1a5 100644
 +aplicativo em foco (Copy é Ctrl+C num editor e Ctrl+Shift+C num terminal, e
 +nunca interrompe o programa). Front alterna a janela entre a frente e o
 +fundo, Compose compõe acentos e a **lua bloqueia a tela**, como Super+L, sem
-+desligar o computador. Para mudar o que uma tecla faz num programa, crie
++desligar o computador. A lua e a Compose só nele vêm no pacote opcional
++`big-wm-sun-type6`: com o teclado conectado e sem o pacote, a sessão avisa e
++oferece a instalação (no login e ao conectar o teclado). Para mudar o que
++uma tecla faz num programa, crie
 +`~/.config/big-wm/app-keys.conf`; o padrão, comentado, está em
 +`/usr/share/big-wm/app-keys.conf`. `big-wm-keyboard` mostra se a lua está
 +protegida e `big-wm-keyboard undo` desfaz tudo na sua conta
@@ -138,7 +158,7 @@ index 02f42e9..9f1d1a5 100644
  
  **Organização de janelas** (wmake-zones, iguais nas duas sessões):
  
-@@ -695,13 +708,14 @@ Pacotes de outros repositórios da organização usados aqui: `windowmaker`,
+@@ -695,13 +711,14 @@ Pacotes de outros repositórios da organização usados aqui: `windowmaker`,
  
  | Função | Pacotes |
  |---|---|
@@ -154,7 +174,7 @@ index 02f42e9..9f1d1a5 100644
  | Scripts Python | `python` `python-gobject` `python-cairo` `gtk3` `gdk-pixbuf2>=2.44` `pango` `libx11` |
  | Modo claro/escuro e aparência NeXTSTEP | `glib2` `gtk-nocsd` `kvantum` `qtstep-kvantum` `onestepback-gtk-theme` `retrothemes-firefox` |
  | Dockapps padrão | `big-wm-clock-calendar` `wmclock` `wmsystemtray>=20260412-8` `wmix` `wmcpuload` `wmmemload` `wmnet` `wmpulsemixer>=0.2.2-1` `wmusic>=20260412-10` `playerctl` |
-@@ -713,7 +727,8 @@ Opcionais: `rofi`, `spectacle`, `xfce4-taskmanager`, `picom`, `thunar`,
+@@ -713,7 +730,8 @@ Opcionais: `rofi`, `spectacle`, `xfce4-taskmanager`, `picom`, `thunar`,
  `bigsound`, `fastfetch`, `wdm`,
  `lightdm-slick-greeter`, `xorg-xwininfo`, `big-video-player`, `bigcam`,
  `qrencode` (código QR da Área de transferência), `gtksourceview4` (cores de
@@ -164,7 +184,7 @@ index 02f42e9..9f1d1a5 100644
  `python-pyqt5` (HPLIP), `scrcpy`, `uxplay`, `avahi`, os programas do menu
  **Configurações** (`pavucontrol`, `nm-connection-editor`,
  `system-config-printer`, `cups`, `biglinux-driver-manager`, `pamac-gtk`,
-@@ -725,15 +740,14 @@ e os 27 dockapps do menu **Configurações > Dockapps** (`wmcalclock`,
+@@ -725,15 +743,14 @@ e os 27 dockapps do menu **Configurações > Dockapps** (`wmcalclock`,
  
  | Função | Pacotes |
  |---|---|
@@ -183,7 +203,7 @@ index 02f42e9..9f1d1a5 100644
  
  ### Demais pacotes
  
-@@ -763,11 +777,13 @@ Todos ficam em `/usr/bin` e servem às duas sessões, salvo quando indicado.
+@@ -763,11 +780,13 @@ Todos ficam em `/usr/bin` e servem às duas sessões, salvo quando indicado.
  | `big-wm-firstrun --reset x11\|wayland` | Guarda a configuração atual em `*.bak-<data>` e aplica os padrões de novo |
  | `big-wm-wallpaper ARQUIVO` | Troca o papel de parede (`wmsetbg` no X11, `swaybg` no Wayland) e guarda a escolha |
  | `big-wm-screenshot full\|window\|area` | Captura de tela em *Imagens/Capturas de tela*, com notificação |
@@ -534,10 +554,10 @@ index 0000000..5e2e9a8
 +`~/.XCompose`.
 diff --git a/docs/sun-type6/02-implementacao.md b/docs/sun-type6/02-implementacao.md
 new file mode 100644
-index 0000000..3e45d42
+index 0000000..fe01513
 --- /dev/null
 +++ b/docs/sun-type6/02-implementacao.md
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,227 @@
 +# Sun Type 6 USB: implementação
 +
 +Nada residente foi acrescentado. Cada tecla é atendida por quem já a recebe:
@@ -558,8 +578,10 @@ index 0000000..3e45d42
 +
 +O `big-wm-sun-type6` é o pacote do repositório
 +[keyboard-sun-microsystem-model-type-6](https://github.com/big-windowmaker/keyboard-sun-microsystem-model-type-6):
-+serve em qualquer Arch ou Manjaro, e o `big-wm-session` depende dele. Os
-+outros arquivos são do big-wm.
++serve em qualquer Arch ou Manjaro. Só quem tem o teclado precisa dele: o
++`big-wm-session` não depende dele e o sugere quando o teclado está conectado
++(veja [A sugestão do pacote](#a-sugestão-do-pacote)). Os outros arquivos são
++do big-wm.
 +
 +| Arquivo | Pacote | Papel |
 +|---|---|---|
@@ -570,7 +592,10 @@ index 0000000..3e45d42
 +| `session/bin/big-wm-app-key` | big-wm-session | X11: digita o atalho da regra (xdotool) |
 +| `session/lib/big-wm-send-key` | big-wm-session | X11: `native` entrega a tecla à janela por `XSendEvent` |
 +| `session/bin/big-wm-media` | big-wm-session | Volume, mudo e brilho com o valor confirmado |
-+| `session/bin/big-wm-keyboard` | big-wm-session | Perfil do usuário: estado, pôr, tirar, migrar |
++| `session/bin/big-wm-keyboard` | big-wm-session | Perfil do usuário: estado, pôr, tirar, migrar; `suggest` oferece o `big-wm-sun-type6` a quem tem o teclado |
++| `session/udev/70-big-wm-sun-type6-check.rules` | big-wm-session | Ao conectar o `0430:0005`, pede ao systemd --user o `big-wm-sun-type6-check.service` |
++| `session/systemd/big-wm-sun-type6-check.service` | big-wm-session | `big-wm-keyboard suggest`, só nas sessões Big WindowMaker |
++| `session/autostart/big-wm-sun-type6-check.desktop` | big-wm-session | O mesmo no login |
 +| `session/bin/big-wm-lock` | big-wm-session | Um bloqueio só por vez e aviso quando falha |
 +| `session/lib/big-wm-keyboard.sh` | big-wm-session | O `setxkbmap` global só quando o servidor está com outro layout, modelo ou opções |
 +| `wlmaker` 0234, 0235 | packages | Ações e opções novas do compositor |
@@ -684,12 +709,48 @@ index 0000000..3e45d42
 +
 +A sincronização do WPrefs não mexe nestas teclas.
 +
++## A sugestão do pacote
++
++O `big-wm-sun-type6` não vem instalado com o Big WindowMaker: só serve a quem
++tem o teclado. A sessão o oferece quando ele faz falta, sem processo
++residente:
++
++1. **No login**, o autostart `big-wm-sun-type6-check` roda o
++   `big-wm-keyboard suggest`.
++2. **Ao conectar o teclado**, a regra `70-big-wm-sun-type6-check.rules` do
++   udev, que só casa o `0430:0005`, pede ao systemd --user de cada conta o
++   `big-wm-sun-type6-check.service` (`SYSTEMD_USER_WANTS`). A unidade só age
++   nas sessões Big WindowMaker, como os autostarts. A regra casa o `eventN`
++   do teclado, não o dispositivo USB: o evento do USB chega antes de o
++   `eventN` existir, e o systemd só pede o serviço depois que o udev acaba o
++   `eventN`, com o hwdb da lua já aplicado.
++
++O `suggest` avisa só se as três coisas forem verdade: um Sun Type 6 USB está
++conectado, a lua dele ainda não é `coffee` no udev e o pacote não está
++instalado (`pacman -Qq`). Sem sessão gráfica, não faz nada. O aviso é uma
++notificação crítica, que fica na tela, com dois botões:
++
++| Botão | O que faz |
++|---|---|
++| Instalar | Abre o `pamac-installer big-wm-sun-type6`; sem o pamac, um terminal com `sudo pacman -S big-wm-sun-type6` |
++| Não avisar mais | Grava `~/.config/big-wm/migrations/special-keys-sun-type6-suggest`; apague o arquivo para voltar a ser avisado |
++
++Um aviso por vez: se o login e o udev chamarem juntos, o segundo sai. A
++trava (`$XDG_RUNTIME_DIR/big-wm-sun-type6-suggest.lock`) é pega antes de
++tudo, e as três condições e a marca do **Não avisar mais** são conferidas com
++ela; a marca é gravada antes de soltá-la. O arquivo da trava é aberto sem
++seguir link e sem truncar. **Instalar** espera o instalador fechar: chamado
++pelo serviço do udev, o systemd encerraria junto com o serviço o que ficasse
++rodando. No login, o servidor de notificações pode subir depois do autostart,
++e o `suggest` tenta de novo por meio minuto. O `big-wm-keyboard status`
++também diz para instalar o pacote quando a lua está sem proteção e ele falta.
++
 +## Desfazer
 +
 +| O quê | Como |
 +|---|---|
 +| Na conta | `big-wm-keyboard undo` (tira só o que foi posto) |
-+| O pacote, fora do Big WindowMaker | `sudo pacman -R big-wm-sun-type6` (no Big WindowMaker o `big-wm-session` depende dele; use as linhas de baixo). **A tecla volta a desligar o computador.** |
++| O pacote | `sudo pacman -R big-wm-sun-type6`. **A tecla volta a desligar o computador**, e a sessão volta a sugerir o pacote enquanto o teclado estiver conectado (Não avisar mais para isso). |
 +| A lua, no sistema | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb && sudo systemd-hwdb --usr update` e reconectar o teclado. **A tecla volta a desligar o computador.** |
 +| Compose no X11 | `NoExtract = usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` no `/etc/pacman.conf` e `sudo rm /usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf`. Sem o arquivo, a sessão também não põe as opções. Um `InputClass` em `/etc/X11/xorg.conf.d` não serve: o Xorg lê o `/usr/share` depois. |
 +
@@ -726,10 +787,10 @@ index 0000000..3e45d42
 +  instalado, não faz nada.
 diff --git a/docs/sun-type6/03-validacao.md b/docs/sun-type6/03-validacao.md
 new file mode 100644
-index 0000000..1d1e99c
+index 0000000..bdca390
 --- /dev/null
 +++ b/docs/sun-type6/03-validacao.md
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,250 @@
 +# Sun Type 6 USB: validação
 +
 +Dezembro de 2026. O que foi testado, como, e o que ainda depende das mãos no
@@ -848,7 +909,7 @@ index 0000000..1d1e99c
 +
 +| Conjunto | Resultado |
 +|---|---|
-+| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 65 verificações, todas certas (eram 10, 26 e 56 antes das revisões; as da lua e do `.install` passaram para o `tests/run.sh` do `big-wm-sun-type6`) |
++| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 81 verificações, todas certas (eram 10, 26 e 56 antes das revisões; as da lua e do `.install` passaram para o `tests/run.sh` do `big-wm-sun-type6`, e as 17 da sugestão do pacote entraram no `profile.sh`, no lugar da que conferia a dependência) |
 +| `tests/run.sh` inteiro | 91 certas e 1 falha, corrigida em seguida |
 +| ShellCheck, lint de textos, catálogos | Sem erros |
 +
@@ -935,14 +996,16 @@ index 0000000..1d1e99c
 +A lua e a Compose saíram do `big-wm-session` para o pacote
 +`big-wm-sun-type6`, deste repositório (`pkgbuild/PKGBUILD`, o mesmo da receita
 +do packages): servem também fora do Big WindowMaker, como os outros projetos
-+com repositório e pacote próprios. O `big-wm-session` depende dele.
++com repositório e pacote próprios. Ele é opcional: o `big-wm-session` não
++depende dele e o sugere só com o teclado conectado.
 +
 +| O quê | Resultado |
 +|---|---|
 +| `tests/run.sh` do pacote (o `check()`) | 26 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
 +| Testes contra versões quebradas | O `.install` sem `--usr`, relendo todo teclado da Sun ou só o primeiro evento do Sun Type 6, e o hwdb casando qualquer produto da Sun: todos reprovam. A primeira versão do teste deixava passar o segundo caso, e ganhou um Sun de outro modelo |
 +| `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install`. O aviso de que o pacote era 77% documentação foi corrigido: a documentação fica no repositório |
-+| CI, num contêiner Manjaro | Instalado, a lua aparece no hwdb do sistema, sem `/etc/udev/hwdb.bin`; removido, ela sai e o aviso aparece. Sobre um `big-wm-session` antigo que tinha os arquivos, o pacote sozinho é recusado (conflito de arquivos) e, numa transação só com o `big-wm-session` novo, entra e fica com eles |
++| CI, num contêiner Manjaro | Instalado, a lua aparece no hwdb do sistema, sem `/etc/udev/hwdb.bin`; removido, ela sai e o aviso aparece. Sobre um `big-wm-session` antigo que tinha os arquivos, o pacote sozinho é recusado (conflito de arquivos); o `big-wm-session` novo entra sem puxá-lo, e depois dele, ou na mesma transação, o pacote entra e fica com os arquivos |
++| A sugestão (`profile.sh`) | Com `/sys`, `udevadm`, `pacman` e `notify-send` de mentira: nada sem o Sun, com a lua já protegida, com o pacote instalado ou sem sessão gráfica; o aviso com Instalar e Não avisar mais quando falta; Instalar abre o pamac com o pacote e espera por ele; com outro aviso na tela, nada; a trava que é link não é seguida; Não avisar mais grava a marca e cala os seguintes; o `status` manda instalar ou reconectar; a regra do udev só casa o `0430:0005`; a unidade só age nas sessões Big WindowMaker |
 +
 +## Roteiro com o teclado
 +
@@ -979,10 +1042,10 @@ index 0000000..1d1e99c
 +| 8, luzes | | | |
 +| 9, reconexão e suspensão | | | |
 diff --git a/pkgbuild/PKGBUILD b/pkgbuild/PKGBUILD
-index 7d6f188..a3cca03 100644
+index 7d6f188..886290e 100644
 --- a/pkgbuild/PKGBUILD
 +++ b/pkgbuild/PKGBUILD
-@@ -96,8 +96,15 @@ package_big-wm-session() {
+@@ -96,8 +96,11 @@ package_big-wm-session() {
  		# 0.6.0: Preferências > Rolagem com os monitores juntos e os atalhos do niri
  		'wmake-zones>=0.6.0'
  		# 12: dockapp acoplado inicia com a sessão; dicas do Motif mudadas
@@ -993,14 +1056,10 @@ index 7d6f188..a3cca03 100644
 +		'windowmaker>=0.96.0.r130.g558e67f-29'
 +		# big-wm-app-key: Copiar, Colar, Desfazer... do Sun Type 6 no X11
 +		'xdotool'
-+		# Sun Type 6 USB: a lua bloqueia em vez de desligar (hwdb) e a Compose
-+		# só nele no X11 (repositório e pacote próprios:
-+		# keyboard-sun-microsystem-model-type-6)
-+		'big-wm-sun-type6'
  		'bash' 'dbus' 'systemd' 'gtk3' 'xdg-utils' 'xdg-user-dirs' 'xorg-setxkbmap'
  		'xdg-desktop-portal-gtk' 'xdg-terminal-exec' 'libnotify'
  		'xsettingsd' # tema GTK claro/escuro ao vivo (XSETTINGS) na sessão X11
-@@ -177,7 +184,9 @@ package_big-wm-session() {
+@@ -177,7 +180,12 @@ package_big-wm-session() {
  		'picom: sombras e transições suaves (compositor X11)'
  		'qrencode: Área de transferência > Código QR (feito no computador, sem rede)'
  		'gtksourceview4: Área de transferência > Editar com cores de sintaxe'
@@ -1008,10 +1067,13 @@ index 7d6f188..a3cca03 100644
 +		'brightnessctl: teclas de brilho no painel do notebook (big-wm-media)'
 +		'ddcutil: teclas de brilho no monitor externo, por DDC/CI (big-wm-media)'
 +		'xorg-xinput: tecla Compose só no Sun Type 6 quando o layout não vem do localectl (X11)'
++		# Só para quem tem o teclado: a sessão o sugere quando ele está
++		# conectado (big-wm-keyboard suggest).
++		'big-wm-sun-type6: teclado Sun Type 6 USB: a tecla da lua bloqueia a tela em vez de desligar o computador'
  		'xf86-video-intel: placas Intel Gen4 (GMA X3000/4500) sem travar a GPU (big-wm-intel-gen4)'
  		# Menu Configurações (big-wm-menu-migrate: cada item entra num menu
  		# existente só com o programa instalado)
-@@ -197,7 +206,7 @@ package_big-wm-session() {
+@@ -197,7 +205,7 @@ package_big-wm-session() {
  		'ashyterm: terminal padrão (Ctrl+Alt+T, Abrir terminal aqui no Thunar)'
  		'network-manager-applet: rede na bandeja'
  		'bigsound: filtro de ruído do microfone na bandeja (big-wm-mic-tray)'
@@ -1020,7 +1082,7 @@ index 7d6f188..a3cca03 100644
  		'python-pyqt5: janelas do HP Device Manager e do HP Scan (HPLIP)'
  		'scrcpy: espelhar e controlar Android (big-wm-scrcpy)'
  		'uxplay: Receptor AirPlay (big-wm-airplay)'
-@@ -272,8 +281,10 @@ package_big-wm-wayland() {
+@@ -272,8 +280,10 @@ package_big-wm-wayland() {
  		# monitor volta com a tela bloqueada (0188); r96-16: os comandos
  		# overview, workspace e column dos atalhos da Rolagem (0191-0208);
  		# r96-17: a chave Monitors do wmake-zones 0.6.0 (0210); r96-19:
@@ -1033,7 +1095,7 @@ index 7d6f188..a3cca03 100644
  		# startbigwm-wayland, big-wm-dockapps e os atalhos de wayland-bin
  		'bash'
  		# Tela de bloqueio OPENSTEP (ext-session-lock); swaylock de reserva.
-@@ -297,10 +308,7 @@ package_big-wm-wayland() {
+@@ -297,10 +307,7 @@ package_big-wm-wayland() {
  		'wl-clipboard'
  	)
  	optdepends=(
@@ -1064,7 +1126,7 @@ index cd1b5a8..52f64a6 100644
  session/bin/big-wm-screen-reader
  session/bin/big-wm-screenshot
 diff --git a/po/big-wm.pot b/po/big-wm.pot
-index c715aeb..e61c1b7 100644
+index c715aeb..6a44f02 100644
 --- a/po/big-wm.pot
 +++ b/po/big-wm.pot
 @@ -8,7 +8,7 @@ msgid ""
@@ -1072,7 +1134,7 @@ index c715aeb..e61c1b7 100644
  "Project-Id-Version: big-wm\n"
  "Report-Msgid-Bugs-To: https://github.com/big-windowmaker/big-wm/issues\n"
 -"POT-Creation-Date: 2026-12-12 05:32-0300\n"
-+"POT-Creation-Date: 2026-12-17 01:41-0300\n"
++"POT-Creation-Date: 2026-12-19 22:51-0300\n"
  "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
  "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
  "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1081,8 +1143,8 @@ index c715aeb..e61c1b7 100644
  msgstr ""
  
 -#: session/bin/big-wm-appmenu:149
-+#: session/bin/big-wm-appmenu:149 session/bin/big-wm-media:73
-+#: session/bin/big-wm-media:79 session/bin/big-wm-media:100
++#: session/bin/big-wm-appmenu:149 session/bin/big-wm-media:75
++#: session/bin/big-wm-media:81 session/bin/big-wm-media:104
  msgid "Volume"
  msgstr ""
  
@@ -1598,61 +1660,85 @@ index c715aeb..e61c1b7 100644
  msgid ""
  "Passwords copied from managers that mark them (such as KeePassXC) are not "
  "recorded. Other passwords copied as plain text cannot be recognized: use the "
-@@ -1023,6 +1024,53 @@ msgid ""
+@@ -1023,6 +1024,77 @@ msgid ""
  "Settings."
  msgstr ""
  
-+#: session/bin/big-wm-keyboard:434
++#: session/bin/big-wm-keyboard:506
 +msgid "The installed wlmaker does not have these keys yet: update the package."
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:481
++#: session/bin/big-wm-keyboard:571
 +msgid "not connected"
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:484
++#: session/bin/big-wm-keyboard:575
 +msgid "Moon key: locks the screen"
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:486
++#: session/bin/big-wm-keyboard:580
++msgid ""
++"Moon key: NOT PROTECTED, it may turn the computer off. Install the big-wm-"
++"sun-type6 package."
++msgstr ""
++
++#: session/bin/big-wm-keyboard:583
 +msgid ""
 +"Moon key: NOT PROTECTED, it may turn the computer off. Reconnect the "
 +"keyboard or restart."
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:488
++#: session/bin/big-wm-keyboard:585
 +msgid "has the special keys"
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:489
++#: session/bin/big-wm-keyboard:586
 +msgid "does not have the special keys (update the package)"
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:492
++#: session/bin/big-wm-keyboard:589
 +msgid "special keys in your profile"
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:493
++#: session/bin/big-wm-keyboard:590
 +msgid "no special keys in your profile"
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:495 session/bin/big-wm-doctor:543
++#: session/bin/big-wm-keyboard:592 session/bin/big-wm-doctor:543
 +#: session/bin/big-wm-doctor:546 session/bin/big-wm-doctor:550
 +msgid "none"
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:496
++#: session/bin/big-wm-keyboard:593
 +msgid "from Big WindowMaker (acute accent and c make ç)"
 +msgstr ""
 +
-+#: session/bin/big-wm-keyboard:497
++#: session/bin/big-wm-keyboard:594
 +msgid "yours, not changed"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:649
++msgid "Sun Type 6 USB keyboard connected"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:650
++msgid ""
++"Its moon key turns the computer off. Install the big-wm-sun-type6 package so "
++"that it locks the screen instead."
++msgstr ""
++
++#: session/bin/big-wm-keyboard:652
++msgid "Install"
++msgstr ""
++
++#: session/bin/big-wm-keyboard:652
++msgid "Don't remind me"
 +msgstr ""
 +
  #: session/bin/big-wm-kill:49
  msgid "Force quit"
  msgstr ""
-@@ -1385,11 +1433,6 @@ msgstr ""
+@@ -1385,11 +1457,6 @@ msgstr ""
  msgid "Crashes (7 days)"
  msgstr ""
  
@@ -1664,70 +1750,70 @@ index c715aeb..e61c1b7 100644
  #: session/bin/big-wm-doctor:545
  msgid "Failed services"
  msgstr ""
-@@ -1934,26 +1977,66 @@ msgstr ""
+@@ -1934,26 +2001,66 @@ msgstr ""
  msgid "Only in the X11 session: in Wayland the compositor is wlmaker itself."
  msgstr ""
  
 -#: session/bin/big-wm-lock:170 session/lockscreen/big-wm-lockscreen.c:208
-+#: session/bin/big-wm-lock:133
++#: session/bin/big-wm-lock:145
 +msgid "The screen was not locked"
 +msgstr ""
 +
-+#: session/bin/big-wm-lock:134
++#: session/bin/big-wm-lock:146
 +msgid "The lock screen could not start. Your session is still open."
 +msgstr ""
 +
-+#: session/bin/big-wm-lock:194 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:206 session/lockscreen/big-wm-lockscreen.c:208
  msgid "Session locked"
  msgstr ""
  
 -#: session/bin/big-wm-lock:171 session/lockscreen/big-wm-lockscreen.c:208
-+#: session/bin/big-wm-lock:195 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:207 session/lockscreen/big-wm-lockscreen.c:208
  msgid "Password:"
  msgstr ""
  
 -#: session/bin/big-wm-lock:172 session/lockscreen/big-wm-lockscreen.c:208
-+#: session/bin/big-wm-lock:196 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:208 session/lockscreen/big-wm-lockscreen.c:208
  msgid "Type your password"
  msgstr ""
  
 -#: session/bin/big-wm-lock:173 session/lockscreen/big-wm-lockscreen.c:210
-+#: session/bin/big-wm-lock:197 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:209 session/lockscreen/big-wm-lockscreen.c:210
  msgid "Unlock"
  msgstr ""
  
 -#: session/bin/big-wm-lock:174 session/lockscreen/big-wm-lockscreen.c:210
-+#: session/bin/big-wm-lock:198 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:210 session/lockscreen/big-wm-lockscreen.c:210
  msgid "Date"
  msgstr ""
  
-+#: session/bin/big-wm-media:73
++#: session/bin/big-wm-media:75
 +msgid "Muted"
 +msgstr ""
 +
-+#: session/bin/big-wm-media:100
++#: session/bin/big-wm-media:104
 +msgid "Install wireplumber or libpulse to use the volume keys."
 +msgstr ""
 +
-+#: session/bin/big-wm-media:178 session/bin/big-wm-media:184
-+#: session/bin/big-wm-media:196 session/bin/big-wm-media:220
-+#: session/bin/big-wm-media:225
++#: session/bin/big-wm-media:214 session/bin/big-wm-media:220
++#: session/bin/big-wm-media:232 session/bin/big-wm-media:256
++#: session/bin/big-wm-media:261
 +msgid "Brightness"
 +msgstr ""
 +
-+#: session/bin/big-wm-media:184
++#: session/bin/big-wm-media:220
 +msgid "Install brightnessctl to adjust the brightness of this screen."
 +msgstr ""
 +
-+#: session/bin/big-wm-media:196
++#: session/bin/big-wm-media:232
 +msgid "This screen does not accept brightness adjustment."
 +msgstr ""
 +
-+#: session/bin/big-wm-media:220
++#: session/bin/big-wm-media:256
 +msgid "Install ddcutil to adjust the brightness of an external monitor."
 +msgstr ""
 +
-+#: session/bin/big-wm-media:225
++#: session/bin/big-wm-media:261
 +msgid ""
 +"This monitor does not accept brightness adjustment by the computer (DDC/CI). "
 +"Use its own buttons."
@@ -1736,7 +1822,7 @@ index c715aeb..e61c1b7 100644
  #: session/bin/big-wm-screen-reader:43 session/bin/big-wm-screen-reader:52
  #: session/bin/big-wm-screen-reader:62
  msgid "Screen reader"
-@@ -2195,8 +2278,8 @@ msgstr ""
+@@ -2195,8 +2302,8 @@ msgstr ""
  msgid "Start with the session"
  msgstr ""
  
@@ -1748,7 +1834,7 @@ index c715aeb..e61c1b7 100644
  msgid "Notifications"
  msgstr ""
 diff --git a/po/es.po b/po/es.po
-index 3f74fe2..c489ca1 100644
+index 3f74fe2..bd59821 100644
 --- a/po/es.po
 +++ b/po/es.po
 @@ -7,7 +7,7 @@ msgid ""
@@ -1756,7 +1842,7 @@ index 3f74fe2..c489ca1 100644
  "Project-Id-Version: big-wm\n"
  "Report-Msgid-Bugs-To: https://github.com/big-windowmaker/big-wm/issues\n"
 -"POT-Creation-Date: 2026-12-12 05:32-0300\n"
-+"POT-Creation-Date: 2026-12-17 01:41-0300\n"
++"POT-Creation-Date: 2026-12-19 22:50-0300\n"
  "PO-Revision-Date: 2026-11-09 06:30-0300\n"
  "Last-Translator: Big WindowMaker <https://github.com/big-windowmaker>\n"
  "Language-Team: Spanish\n"
@@ -1765,8 +1851,8 @@ index 3f74fe2..c489ca1 100644
  msgstr "Volumen y micrófono"
  
 -#: session/bin/big-wm-appmenu:149
-+#: session/bin/big-wm-appmenu:149 session/bin/big-wm-media:73
-+#: session/bin/big-wm-media:79 session/bin/big-wm-media:100
++#: session/bin/big-wm-appmenu:149 session/bin/big-wm-media:75
++#: session/bin/big-wm-media:81 session/bin/big-wm-media:104
  msgid "Volume"
 -msgstr ""
 +msgstr "Volumen"
@@ -2289,23 +2375,29 @@ index 3f74fe2..c489ca1 100644
  msgid ""
  "Passwords copied from managers that mark them (such as KeePassXC) are not "
  "recorded. Other passwords copied as plain text cannot be recognized: use the "
-@@ -1030,6 +1031,55 @@ msgid ""
+@@ -1030,6 +1031,79 @@ msgid ""
  "Settings."
  msgstr ""
  
-+#: session/bin/big-wm-keyboard:434
++#: session/bin/big-wm-keyboard:506
 +msgid "The installed wlmaker does not have these keys yet: update the package."
 +msgstr "El wlmaker instalado aún no tiene estas teclas: actualice el paquete."
 +
-+#: session/bin/big-wm-keyboard:481
++#: session/bin/big-wm-keyboard:571
 +msgid "not connected"
 +msgstr "no conectado"
 +
-+#: session/bin/big-wm-keyboard:484
++#: session/bin/big-wm-keyboard:575
 +msgid "Moon key: locks the screen"
 +msgstr "Tecla de la luna: bloquea la pantalla"
 +
-+#: session/bin/big-wm-keyboard:486
++#: session/bin/big-wm-keyboard:580
++msgid ""
++"Moon key: NOT PROTECTED, it may turn the computer off. Install the big-wm-"
++"sun-type6 package."
++msgstr "Tecla de la luna: SIN PROTECCIÓN, puede apagar el ordenador. Instale el paquete big-wm-sun-type6."
++
++#: session/bin/big-wm-keyboard:583
 +msgid ""
 +"Moon key: NOT PROTECTED, it may turn the computer off. Reconnect the "
 +"keyboard or restart."
@@ -2313,39 +2405,57 @@ index 3f74fe2..c489ca1 100644
 +"Tecla de la luna: SIN PROTECCIÓN, puede apagar el ordenador. Vuelva a "
 +"conectar el teclado o reinicie."
 +
-+#: session/bin/big-wm-keyboard:488
++#: session/bin/big-wm-keyboard:585
 +msgid "has the special keys"
 +msgstr "tiene las teclas especiales"
 +
-+#: session/bin/big-wm-keyboard:489
++#: session/bin/big-wm-keyboard:586
 +msgid "does not have the special keys (update the package)"
 +msgstr "no tiene las teclas especiales (actualice el paquete)"
 +
-+#: session/bin/big-wm-keyboard:492
++#: session/bin/big-wm-keyboard:589
 +msgid "special keys in your profile"
 +msgstr "teclas especiales en su perfil"
 +
-+#: session/bin/big-wm-keyboard:493
++#: session/bin/big-wm-keyboard:590
 +msgid "no special keys in your profile"
 +msgstr "sin las teclas especiales en su perfil"
 +
-+#: session/bin/big-wm-keyboard:495 session/bin/big-wm-doctor:543
++#: session/bin/big-wm-keyboard:592 session/bin/big-wm-doctor:543
 +#: session/bin/big-wm-doctor:546 session/bin/big-wm-doctor:550
 +msgid "none"
 +msgstr "ninguno"
 +
-+#: session/bin/big-wm-keyboard:496
++#: session/bin/big-wm-keyboard:593
 +msgid "from Big WindowMaker (acute accent and c make ç)"
 +msgstr "de Big WindowMaker (acento agudo y c dan ç)"
 +
-+#: session/bin/big-wm-keyboard:497
++#: session/bin/big-wm-keyboard:594
 +msgid "yours, not changed"
 +msgstr "suyo, sin cambios"
++
++#: session/bin/big-wm-keyboard:649
++msgid "Sun Type 6 USB keyboard connected"
++msgstr "Teclado Sun Type 6 USB conectado"
++
++#: session/bin/big-wm-keyboard:650
++msgid ""
++"Its moon key turns the computer off. Install the big-wm-sun-type6 package so "
++"that it locks the screen instead."
++msgstr "Su tecla de la luna apaga el ordenador. Instale el paquete big-wm-sun-type6 para que bloquee la pantalla."
++
++#: session/bin/big-wm-keyboard:652
++msgid "Install"
++msgstr "Instalar"
++
++#: session/bin/big-wm-keyboard:652
++msgid "Don't remind me"
++msgstr "No volver a avisar"
 +
  #: session/bin/big-wm-kill:49
  msgid "Force quit"
  msgstr ""
-@@ -1396,11 +1446,6 @@ msgstr ""
+@@ -1396,11 +1470,6 @@ msgstr ""
  msgid "Crashes (7 days)"
  msgstr ""
  
@@ -2357,70 +2467,70 @@ index 3f74fe2..c489ca1 100644
  #: session/bin/big-wm-doctor:545
  msgid "Failed services"
  msgstr ""
-@@ -1957,26 +2002,68 @@ msgstr ""
+@@ -1957,26 +2026,68 @@ msgstr ""
  msgid "Only in the X11 session: in Wayland the compositor is wlmaker itself."
  msgstr "Solo en la sesión X11: en Wayland el compositor es el propio wlmaker."
  
 -#: session/bin/big-wm-lock:170 session/lockscreen/big-wm-lockscreen.c:208
-+#: session/bin/big-wm-lock:133
++#: session/bin/big-wm-lock:145
 +msgid "The screen was not locked"
 +msgstr "La pantalla no se bloqueó"
 +
-+#: session/bin/big-wm-lock:134
++#: session/bin/big-wm-lock:146
 +msgid "The lock screen could not start. Your session is still open."
 +msgstr "La pantalla de bloqueo no se abrió. Su sesión sigue abierta."
 +
-+#: session/bin/big-wm-lock:194 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:206 session/lockscreen/big-wm-lockscreen.c:208
  msgid "Session locked"
  msgstr "Sesión bloqueada"
  
 -#: session/bin/big-wm-lock:171 session/lockscreen/big-wm-lockscreen.c:208
-+#: session/bin/big-wm-lock:195 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:207 session/lockscreen/big-wm-lockscreen.c:208
  msgid "Password:"
  msgstr "Contraseña:"
  
 -#: session/bin/big-wm-lock:172 session/lockscreen/big-wm-lockscreen.c:208
-+#: session/bin/big-wm-lock:196 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:208 session/lockscreen/big-wm-lockscreen.c:208
  msgid "Type your password"
  msgstr "Escriba la contraseña"
  
 -#: session/bin/big-wm-lock:173 session/lockscreen/big-wm-lockscreen.c:210
-+#: session/bin/big-wm-lock:197 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:209 session/lockscreen/big-wm-lockscreen.c:210
  msgid "Unlock"
  msgstr "Desbloquear"
  
 -#: session/bin/big-wm-lock:174 session/lockscreen/big-wm-lockscreen.c:210
-+#: session/bin/big-wm-lock:198 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:210 session/lockscreen/big-wm-lockscreen.c:210
  msgid "Date"
  msgstr "Fecha"
  
-+#: session/bin/big-wm-media:73
++#: session/bin/big-wm-media:75
 +msgid "Muted"
 +msgstr "Silenciado"
 +
-+#: session/bin/big-wm-media:100
++#: session/bin/big-wm-media:104
 +msgid "Install wireplumber or libpulse to use the volume keys."
 +msgstr "Instale wireplumber o libpulse para usar las teclas de volumen."
 +
-+#: session/bin/big-wm-media:178 session/bin/big-wm-media:184
-+#: session/bin/big-wm-media:196 session/bin/big-wm-media:220
-+#: session/bin/big-wm-media:225
++#: session/bin/big-wm-media:214 session/bin/big-wm-media:220
++#: session/bin/big-wm-media:232 session/bin/big-wm-media:256
++#: session/bin/big-wm-media:261
 +msgid "Brightness"
 +msgstr "Brillo"
 +
-+#: session/bin/big-wm-media:184
++#: session/bin/big-wm-media:220
 +msgid "Install brightnessctl to adjust the brightness of this screen."
 +msgstr "Instale brightnessctl para ajustar el brillo de esta pantalla."
 +
-+#: session/bin/big-wm-media:196
++#: session/bin/big-wm-media:232
 +msgid "This screen does not accept brightness adjustment."
 +msgstr "Esta pantalla no admite el ajuste de brillo."
 +
-+#: session/bin/big-wm-media:220
++#: session/bin/big-wm-media:256
 +msgid "Install ddcutil to adjust the brightness of an external monitor."
 +msgstr "Instale ddcutil para ajustar el brillo de un monitor externo."
 +
-+#: session/bin/big-wm-media:225
++#: session/bin/big-wm-media:261
 +msgid ""
 +"This monitor does not accept brightness adjustment by the computer (DDC/CI). "
 +"Use its own buttons."
@@ -2431,7 +2541,7 @@ index 3f74fe2..c489ca1 100644
  #: session/bin/big-wm-screen-reader:43 session/bin/big-wm-screen-reader:52
  #: session/bin/big-wm-screen-reader:62
  msgid "Screen reader"
-@@ -2218,8 +2305,8 @@ msgstr ""
+@@ -2218,8 +2329,8 @@ msgstr ""
  msgid "Start with the session"
  msgstr ""
  
@@ -2443,7 +2553,7 @@ index 3f74fe2..c489ca1 100644
  msgid "Notifications"
  msgstr "Notificaciones"
 diff --git a/po/pt_BR.po b/po/pt_BR.po
-index 75320a0..2add09a 100644
+index 75320a0..ac06342 100644
 --- a/po/pt_BR.po
 +++ b/po/pt_BR.po
 @@ -5,7 +5,7 @@ msgid ""
@@ -2451,7 +2561,7 @@ index 75320a0..2add09a 100644
  "Project-Id-Version: big-wm\n"
  "Report-Msgid-Bugs-To: https://github.com/big-windowmaker/big-wm/issues\n"
 -"POT-Creation-Date: 2026-12-12 05:32-0300\n"
-+"POT-Creation-Date: 2026-12-17 01:41-0300\n"
++"POT-Creation-Date: 2026-12-19 22:50-0300\n"
  "PO-Revision-Date: 2026-11-09 06:30-0300\n"
  "Last-Translator: Big WindowMaker <https://github.com/big-windowmaker>\n"
  "Language-Team: Portuguese (Brazil)\n"
@@ -2460,8 +2570,8 @@ index 75320a0..2add09a 100644
  msgstr "Volume e microfone"
  
 -#: session/bin/big-wm-appmenu:149
-+#: session/bin/big-wm-appmenu:149 session/bin/big-wm-media:73
-+#: session/bin/big-wm-media:79 session/bin/big-wm-media:100
++#: session/bin/big-wm-appmenu:149 session/bin/big-wm-media:75
++#: session/bin/big-wm-media:81 session/bin/big-wm-media:104
  msgid "Volume"
  msgstr "Volume"
  
@@ -2984,23 +3094,29 @@ index 75320a0..2add09a 100644
  msgid ""
  "Passwords copied from managers that mark them (such as KeePassXC) are not "
  "recorded. Other passwords copied as plain text cannot be recognized: use the "
-@@ -1056,6 +1057,55 @@ msgstr ""
+@@ -1056,6 +1057,79 @@ msgstr ""
  "A impressão continua funcionando sem ele; para configurar uma impressora há "
  "também Configurações de impressão."
  
-+#: session/bin/big-wm-keyboard:434
++#: session/bin/big-wm-keyboard:506
 +msgid "The installed wlmaker does not have these keys yet: update the package."
 +msgstr "O wlmaker instalado ainda não tem estas teclas: atualize o pacote."
 +
-+#: session/bin/big-wm-keyboard:481
++#: session/bin/big-wm-keyboard:571
 +msgid "not connected"
 +msgstr "não conectado"
 +
-+#: session/bin/big-wm-keyboard:484
++#: session/bin/big-wm-keyboard:575
 +msgid "Moon key: locks the screen"
 +msgstr "Tecla da lua: bloqueia a tela"
 +
-+#: session/bin/big-wm-keyboard:486
++#: session/bin/big-wm-keyboard:580
++msgid ""
++"Moon key: NOT PROTECTED, it may turn the computer off. Install the big-wm-"
++"sun-type6 package."
++msgstr "Tecla da lua: SEM PROTEÇÃO, pode desligar o computador. Instale o pacote big-wm-sun-type6."
++
++#: session/bin/big-wm-keyboard:583
 +msgid ""
 +"Moon key: NOT PROTECTED, it may turn the computer off. Reconnect the "
 +"keyboard or restart."
@@ -3008,39 +3124,57 @@ index 75320a0..2add09a 100644
 +"Tecla da lua: SEM PROTEÇÃO, pode desligar o computador. Reconecte o teclado "
 +"ou reinicie."
 +
-+#: session/bin/big-wm-keyboard:488
++#: session/bin/big-wm-keyboard:585
 +msgid "has the special keys"
 +msgstr "tem as teclas especiais"
 +
-+#: session/bin/big-wm-keyboard:489
++#: session/bin/big-wm-keyboard:586
 +msgid "does not have the special keys (update the package)"
 +msgstr "não tem as teclas especiais (atualize o pacote)"
 +
-+#: session/bin/big-wm-keyboard:492
++#: session/bin/big-wm-keyboard:589
 +msgid "special keys in your profile"
 +msgstr "teclas especiais no seu perfil"
 +
-+#: session/bin/big-wm-keyboard:493
++#: session/bin/big-wm-keyboard:590
 +msgid "no special keys in your profile"
 +msgstr "sem as teclas especiais no seu perfil"
 +
-+#: session/bin/big-wm-keyboard:495 session/bin/big-wm-doctor:543
++#: session/bin/big-wm-keyboard:592 session/bin/big-wm-doctor:543
 +#: session/bin/big-wm-doctor:546 session/bin/big-wm-doctor:550
 +msgid "none"
 +msgstr "nenhum"
 +
-+#: session/bin/big-wm-keyboard:496
++#: session/bin/big-wm-keyboard:593
 +msgid "from Big WindowMaker (acute accent and c make ç)"
 +msgstr "do Big WindowMaker (acento agudo e c fazem ç)"
 +
-+#: session/bin/big-wm-keyboard:497
++#: session/bin/big-wm-keyboard:594
 +msgid "yours, not changed"
 +msgstr "seu, não foi mexido"
++
++#: session/bin/big-wm-keyboard:649
++msgid "Sun Type 6 USB keyboard connected"
++msgstr "Teclado Sun Type 6 USB conectado"
++
++#: session/bin/big-wm-keyboard:650
++msgid ""
++"Its moon key turns the computer off. Install the big-wm-sun-type6 package so "
++"that it locks the screen instead."
++msgstr "A tecla da lua dele desliga o computador. Instale o pacote big-wm-sun-type6 para que ela bloqueie a tela."
++
++#: session/bin/big-wm-keyboard:652
++msgid "Install"
++msgstr "Instalar"
++
++#: session/bin/big-wm-keyboard:652
++msgid "Don't remind me"
++msgstr "Não avisar mais"
 +
  #: session/bin/big-wm-kill:49
  msgid "Force quit"
  msgstr "Forçar o fechamento"
-@@ -1446,11 +1496,6 @@ msgstr ""
+@@ -1446,11 +1520,6 @@ msgstr ""
  msgid "Crashes (7 days)"
  msgstr "Travamentos (7 dias)"
  
@@ -3052,70 +3186,70 @@ index 75320a0..2add09a 100644
  #: session/bin/big-wm-doctor:545
  msgid "Failed services"
  msgstr "Serviços com falha"
-@@ -2045,26 +2090,68 @@ msgstr "As sombras, a transparência e a ampliação da tela voltaram."
+@@ -2045,26 +2114,68 @@ msgstr "As sombras, a transparência e a ampliação da tela voltaram."
  msgid "Only in the X11 session: in Wayland the compositor is wlmaker itself."
  msgstr "Só na sessão X11: no Wayland o compositor é o próprio wlmaker."
  
 -#: session/bin/big-wm-lock:170 session/lockscreen/big-wm-lockscreen.c:208
-+#: session/bin/big-wm-lock:133
++#: session/bin/big-wm-lock:145
 +msgid "The screen was not locked"
 +msgstr "A tela não foi bloqueada"
 +
-+#: session/bin/big-wm-lock:134
++#: session/bin/big-wm-lock:146
 +msgid "The lock screen could not start. Your session is still open."
 +msgstr "A tela de bloqueio não abriu. Sua sessão continua aberta."
 +
-+#: session/bin/big-wm-lock:194 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:206 session/lockscreen/big-wm-lockscreen.c:208
  msgid "Session locked"
  msgstr "Sessão bloqueada"
  
 -#: session/bin/big-wm-lock:171 session/lockscreen/big-wm-lockscreen.c:208
-+#: session/bin/big-wm-lock:195 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:207 session/lockscreen/big-wm-lockscreen.c:208
  msgid "Password:"
  msgstr "Senha:"
  
 -#: session/bin/big-wm-lock:172 session/lockscreen/big-wm-lockscreen.c:208
-+#: session/bin/big-wm-lock:196 session/lockscreen/big-wm-lockscreen.c:208
++#: session/bin/big-wm-lock:208 session/lockscreen/big-wm-lockscreen.c:208
  msgid "Type your password"
  msgstr "Digite a senha"
  
 -#: session/bin/big-wm-lock:173 session/lockscreen/big-wm-lockscreen.c:210
-+#: session/bin/big-wm-lock:197 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:209 session/lockscreen/big-wm-lockscreen.c:210
  msgid "Unlock"
  msgstr "Desbloquear"
  
 -#: session/bin/big-wm-lock:174 session/lockscreen/big-wm-lockscreen.c:210
-+#: session/bin/big-wm-lock:198 session/lockscreen/big-wm-lockscreen.c:210
++#: session/bin/big-wm-lock:210 session/lockscreen/big-wm-lockscreen.c:210
  msgid "Date"
  msgstr "Data"
  
-+#: session/bin/big-wm-media:73
++#: session/bin/big-wm-media:75
 +msgid "Muted"
 +msgstr "Mudo"
 +
-+#: session/bin/big-wm-media:100
++#: session/bin/big-wm-media:104
 +msgid "Install wireplumber or libpulse to use the volume keys."
 +msgstr "Instale o wireplumber ou o libpulse para usar as teclas de volume."
 +
-+#: session/bin/big-wm-media:178 session/bin/big-wm-media:184
-+#: session/bin/big-wm-media:196 session/bin/big-wm-media:220
-+#: session/bin/big-wm-media:225
++#: session/bin/big-wm-media:214 session/bin/big-wm-media:220
++#: session/bin/big-wm-media:232 session/bin/big-wm-media:256
++#: session/bin/big-wm-media:261
 +msgid "Brightness"
 +msgstr "Brilho"
 +
-+#: session/bin/big-wm-media:184
++#: session/bin/big-wm-media:220
 +msgid "Install brightnessctl to adjust the brightness of this screen."
 +msgstr "Instale o brightnessctl para ajustar o brilho desta tela."
 +
-+#: session/bin/big-wm-media:196
++#: session/bin/big-wm-media:232
 +msgid "This screen does not accept brightness adjustment."
 +msgstr "Esta tela não aceita ajuste de brilho."
 +
-+#: session/bin/big-wm-media:220
++#: session/bin/big-wm-media:256
 +msgid "Install ddcutil to adjust the brightness of an external monitor."
 +msgstr "Instale o ddcutil para ajustar o brilho de um monitor externo."
 +
-+#: session/bin/big-wm-media:225
++#: session/bin/big-wm-media:261
 +msgid ""
 +"This monitor does not accept brightness adjustment by the computer (DDC/CI). "
 +"Use its own buttons."
@@ -3126,7 +3260,7 @@ index 75320a0..2add09a 100644
  #: session/bin/big-wm-screen-reader:43 session/bin/big-wm-screen-reader:52
  #: session/bin/big-wm-screen-reader:62
  msgid "Screen reader"
-@@ -2326,8 +2413,8 @@ msgstr "Abrir configurações..."
+@@ -2326,8 +2437,8 @@ msgstr "Abrir configurações..."
  msgid "Start with the session"
  msgstr "Iniciar com a sessão"
  
@@ -3137,6 +3271,22 @@ index 75320a0..2add09a 100644
  #: session/notifications/ui-center.c:820
  msgid "Notifications"
  msgstr "Notificações"
+diff --git a/session/autostart/big-wm-sun-type6-check.desktop b/session/autostart/big-wm-sun-type6-check.desktop
+new file mode 100644
+index 0000000..dd07162
+--- /dev/null
++++ b/session/autostart/big-wm-sun-type6-check.desktop
+@@ -0,0 +1,10 @@
++[Desktop Entry]
++Type=Application
++Name=Big WindowMaker: Sun Type 6 USB keyboard
++Name[pt_BR]=Big WindowMaker: teclado Sun Type 6 USB
++Comment=Suggests the big-wm-sun-type6 package when the keyboard is connected
++Comment[pt_BR]=Sugere o pacote big-wm-sun-type6 quando o teclado está conectado
++Exec=big-wm-keyboard suggest
++OnlyShowIn=WindowMaker;wlmaker;
++NoDisplay=true
++TryExec=big-wm-keyboard
 diff --git a/session/bin/big-wm-app-key b/session/bin/big-wm-app-key
 new file mode 100755
 index 0000000..ceb12cf
@@ -3382,10 +3532,10 @@ index c6cde18..fe610fe 100755
  case "${1:-}" in
 diff --git a/session/bin/big-wm-keyboard b/session/bin/big-wm-keyboard
 new file mode 100755
-index 0000000..dc7c74a
+index 0000000..e3fc5c8
 --- /dev/null
 +++ b/session/bin/big-wm-keyboard
-@@ -0,0 +1,586 @@
+@@ -0,0 +1,710 @@
 +#!/usr/bin/python3
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
@@ -3398,6 +3548,12 @@ index 0000000..dc7c74a
 +#   big-wm-keyboard reload            relê as regras e os atalhos
 +#   big-wm-keyboard migrate x11|wayland   o big-wm-firstrun chama no login:
 +#                                     uma vez por conta
++#   big-wm-keyboard suggest           Sun conectado, lua sem proteção e sem o
++#                                     pacote big-wm-sun-type6: um aviso com
++#                                     Instalar e Não avisar mais (no login, o
++#                                     autostart big-wm-sun-type6-check; ao
++#                                     conectar, a regra do udev e o systemd
++#                                     --user)
 +#
 +# De onde vem cada coisa: os atalhos, do Config.plist.in (wlmaker) e do
 +# WindowMaker (CommandKeys) padrão do Big WindowMaker. Só entram teclas que
@@ -3445,6 +3601,9 @@ index 0000000..dc7c74a
 +MARKS = os.path.join(CONFIG_HOME, "big-wm", "migrations")
 +XCOMPOSE = os.path.join(HOME, ".XCompose")
 +SYSFS = os.environ.get("BIGWM_INPUT_DIR", "/sys/class/input")
++# A lua (hwdb) e a Compose só no Sun: pacote próprio, opcional, sugerido só a
++# quem tem o teclado (keyboard-sun-microsystem-model-type-6).
++SUN_PACKAGE = "big-wm-sun-type6"
 +
 +# Teclas do Config.plist.in que são deste perfil.
 +WLMAKER_KEYS = (
@@ -3927,12 +4086,37 @@ index 0000000..dc7c74a
 +    return m.group(1) if m else None
 +
 +
++def package_installed():
++    """O big-wm-sun-type6 instalado. None sem o pacman: não dá para saber, e
++    a sugestão de um pacote do Arch não serve."""
++    pacman = shutil.which("pacman")
++    if not pacman:
++        return None
++    try:
++        return subprocess.run([pacman, "-Qq", SUN_PACKAGE], check=False, stdout=subprocess.DEVNULL,
++                              stderr=subprocess.DEVNULL, timeout=30).returncode == 0
++    except (OSError, subprocess.SubprocessError):
++        return None
++
++
++def unprotected():
++    """Os Sun conectados cuja lua ainda pode desligar o computador."""
++    return [event for event in sun_keyboards() if moon_key(event) != "coffee"]
++
++
 +def status():
 +    suns = sun_keyboards()
 +    print("Sun Type 6 USB:", ", ".join(suns) if suns else _("not connected"))
++    missing = None
 +    for event in suns:
 +        if moon_key(event) == "coffee":
 +            print(_("Moon key: locks the screen"))
++            continue
++        if missing is None:
++            missing = package_installed() is False
++        if missing:
++            print(_("Moon key: NOT PROTECTED, it may turn the computer off. "
++                    "Install the big-wm-sun-type6 package."))
 +        else:
 +            print(_("Moon key: NOT PROTECTED, it may turn the computer off. "
 +                    "Reconnect the keyboard or restart."))
@@ -3946,6 +4130,93 @@ index 0000000..dc7c74a
 +    print("~/.XCompose:", _("none") if text is None else
 +          _("from Big WindowMaker (acute accent and c make ç)") if text.startswith(XCOMPOSE_MARK) else
 +          _("yours, not changed"))
++
++
++def notify(title, body, actions):
++    """O aviso com botões; devolve o botão escolhido ("" se fechado). No
++    login, o servidor de notificações pode subir depois deste autostart:
++    tenta de novo por meio minuto. None se não houve servidor."""
++    cmd = ["notify-send", "-a", "Big WindowMaker", "-i", "input-keyboard", "-u", "critical"]
++    for name, label in actions:
++        cmd += ["-A", f"{name}={label}"]
++    cmd += [title, body]
++    for _attempt in range(10):
++        try:
++            done = subprocess.run(cmd, check=False, capture_output=True, text=True)
++        except OSError:
++            return None
++        if done.returncode == 0:
++            return done.stdout.strip()
++        time.sleep(3)
++    return None
++
++
++def install_package():
++    """O Adicionar/remover programas (pamac) com o pacote; sem ele, o pacman
++    num terminal, que fica aberto se der errado. Espera o instalador fechar:
++    pelo serviço do udev, o systemd encerraria junto com o serviço o que
++    ficasse rodando."""
++    if shutil.which("pamac-installer"):
++        cmd = ["pamac-installer", SUN_PACKAGE]
++    elif shutil.which("big-wm-terminal"):
++        cmd = ["big-wm-terminal", "-e", f"sudo pacman -S --needed {SUN_PACKAGE} && sleep 3 || read -r _"]
++    else:
++        return False
++    try:
++        subprocess.run(cmd, stdin=subprocess.DEVNULL, check=False)
++    except OSError:
++        return False
++    return True
++
++
++def suggest_lock():
++    """Um aviso por vez (o login e o udev podem chamar juntos): o descritor
++    com a trava, ou None se outro já avisa ou a trava não abre."""
++    runtime = os.environ.get("XDG_RUNTIME_DIR")
++    if runtime:
++        path = os.path.join(runtime, "big-wm-sun-type6-suggest.lock")
++    else:
++        path = os.path.join(tempfile.gettempdir(), f"big-wm-sun-type6-suggest-{os.getuid()}.lock")
++    try:
++        # Sem seguir link nem truncar: no /tmp, o arquivo pode ser de outro.
++        fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
++    except OSError:
++        return None
++    try:
++        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
++    except OSError:
++        os.close(fd)
++        return None
++    return fd
++
++
++def suggest():
++    """Sugere o big-wm-sun-type6 só a quem tem o teclado e ainda não o tem:
++    Sun conectado, lua sem proteção e o pacote ausente."""
++    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
++        return 0  # o systemd --user antes da sessão gráfica: o login avisa
++    fd = suggest_lock()
++    if fd is None:
++        return 0
++    # Tudo com a trava: quem a pega depois vê a marca do Não avisar mais e
++    # o pacote que acabou de ser instalado.
++    try:
++        if (read(mark("sun-type6-suggest")) or "").strip() == "ignored":
++            return 0
++        if not unprotected() or package_installed() is not False:
++            return 0
++        choice = notify(
++            _("Sun Type 6 USB keyboard connected"),
++            _("Its moon key turns the computer off. Install the big-wm-sun-type6 package "
++              "so that it locks the screen instead."),
++            (("install", _("Install")), ("ignore", _("Don't remind me"))))
++        if choice == "install":
++            return 0 if install_package() else 1
++        if choice == "ignore":
++            set_mark("sun-type6-suggest", "ignored\n")
++        return 0
++    finally:
++        os.close(fd)
 +
 +
 +def main(args):
@@ -3964,8 +4235,11 @@ index 0000000..dc7c74a
 +        reload()
 +    elif args in ([], ["status"]):
 +        status()
++    elif args == ["suggest"]:
++        return suggest()
 +    else:
-+        print(f"uso: {PROG} [status] | apply | undo | reload | migrate x11|wayland", file=sys.stderr)
++        print(f"uso: {PROG} [status] | apply | undo | reload | suggest | migrate x11|wayland",
++              file=sys.stderr)
 +        return 2
 +    return 0
 +
@@ -4641,6 +4915,52 @@ index 0000000..6fa0348
 +
 +if __name__ == "__main__":
 +    sys.exit(main(sys.argv))
+diff --git a/session/systemd/big-wm-sun-type6-check.service b/session/systemd/big-wm-sun-type6-check.service
+new file mode 100644
+index 0000000..805ea6d
+--- /dev/null
++++ b/session/systemd/big-wm-sun-type6-check.service
+@@ -0,0 +1,21 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# Teclado Sun Type 6 USB conectado durante a sessão: a regra
++# 70-big-wm-sun-type6-check.rules do udev pede esta unidade ao systemd --user
++# (SYSTEMD_USER_WANTS). Ela sugere o pacote big-wm-sun-type6 só se ele faltar
++# e a lua ainda puder desligar o computador; sem sessão gráfica, não faz
++# nada. No login, quem chama é o autostart big-wm-sun-type6-check.
++[Unit]
++Description=Big WindowMaker: sugere o big-wm-sun-type6 ao conectar o teclado Sun Type 6 USB
++Documentation=https://github.com/big-windowmaker/keyboard-sun-microsystem-model-type-6
++# Só pessoas, não as contas do gerenciador de login.
++ConditionUser=!@system
++CollectMode=inactive-or-failed
++
++[Service]
++# Só nas sessões Big WindowMaker, como os autostarts: o Plasma, o XFCE e os
++# outros ficam como estão. 1 pula sem contar como falha.
++ExecCondition=/bin/sh -c 'case ":$${XDG_CURRENT_DESKTOP}:" in *:WindowMaker:*|*:wlmaker:*) exit 0 ;; esac; exit 1'
++# exec, não oneshot: o aviso espera a resposta, sem o limite de início.
++Type=exec
++ExecStart=/usr/bin/big-wm-keyboard suggest
+diff --git a/session/udev/70-big-wm-sun-type6-check.rules b/session/udev/70-big-wm-sun-type6-check.rules
+new file mode 100644
+index 0000000..02397da
+--- /dev/null
++++ b/session/udev/70-big-wm-sun-type6-check.rules
+@@ -0,0 +1,13 @@
++# SPDX-License-Identifier: GPL-2.0-or-later
++#
++# Sun Type 6 USB (0430:0005) conectado: o systemd --user de cada conta roda o
++# big-wm-sun-type6-check.service, que sugere o pacote big-wm-sun-type6 se a
++# tecla da lua ainda puder desligar o computador. Nenhum outro dispositivo.
++# Casa o eventN do teclado, não o dispositivo USB: o evento do USB chega antes
++# de o eventN existir, e o systemd só pede o serviço depois que o udev acaba
++# o eventN (com o hwdb da lua já aplicado), que é o que o suggest confere.
++# A etiqueta "systemd" vale em todo evento menos o remove: sem ela num
++# "change", o systemd daria o dispositivo por desconectado.
++ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", \
++  ATTRS{idVendor}=="0430", ATTRS{idProduct}=="0005", \
++  TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="big-wm-sun-type6-check.service"
 diff --git a/tests/integration/idle.sh b/tests/integration/idle.sh
 index 1b7a5ef..d0d3aad 100755
 --- a/tests/integration/idle.sh
@@ -4683,7 +5003,7 @@ index 2c89500..971c4dd 100755
  		wait "$xs"
  		status=$?
 diff --git a/tests/run.sh b/tests/run.sh
-index 7c497f1..5e950f4 100755
+index 7c497f1..344485c 100755
 --- a/tests/run.sh
 +++ b/tests/run.sh
 @@ -48,7 +48,7 @@ if command -v shellcheck >/dev/null; then
@@ -4704,6 +5024,15 @@ index 7c497f1..5e950f4 100755
  	tests/integration/*.py tests/perf/*.py tests/apps.py; do
  	python3 -I -c 'import ast, sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$f" ||
  		fail "sintaxe: $f"
+@@ -108,7 +108,7 @@ if make -s install DESTDIR="$destdir" >/dev/null; then
+ 	# catálogos deste checkout.
+ 	export BIGWM_LOCALEDIR=$destdir/usr/share/locale
+ 	[ -s "$BIGWM_LOCALEDIR/pt_BR/LC_MESSAGES/big-wm.mo" ] || fail "make install: sem o big-wm.mo do pt_BR"
+-	allowed='^/(usr/bin/(startbigwm|startbigwm-wayland|big-wm-[a-z-]+|grub-resolucao)$|usr/lib/systemd/system/big-wm-(grub-resolucao|intel-gen4)\.service$|usr/lib/big-wm/|usr/lib/qt6/qml/kvantum/qmldir$|usr/lib/systemd/user/(big-wm-|(app-[^/]+@autostart|sync-gnome-theme-to-qt|pamac-tray|dunst)\.service\.d/big-wm\.conf$)|etc/xdg/autostart/big-wm-|etc/ufw/applications\.d/big-wm-uxplay$|etc/xdg/(windowmaker|wlmaker)-(mimeapps|xdg-terminals)\.list$|usr/share/(big-wm/|desktop-identity/big-wm\.conf$|xfce4/helpers/big-wm-terminal\.desktop$|backgrounds/big-wm/|icons/hicolor/[a-z0-9]+/apps/big-wm(-tabbed-dock)?\.(png|svg)$|themes/BigWindowMaker/|icons/BigWindowMaker/|slick-greeter/badges/big-wm(-wayland)?\.svg$|xsessions/big-wm|wayland-sessions/big-wm|xdg-desktop-portal/(windowmaker|wlmaker)-portals\.conf|wlmaker/icons/big-wm-|WindowMaker/(Themes|Styles|Icons)/|plymouth/themes/big-wm/|libalpm/(hooks/(80-plymouth-theme-big-wm-(antes|depois)|big-wm-name|big-wm-display-manager|big-wm-blender-hip)\.hook|scripts/(plymouth-theme-big-wm|big-wm-name|big-wm-display-manager|big-wm-blender-hip))$|applications/(big-wm-tabbed-dock-preferences|org\.communitybig\.BigWindowMaker\.About|org\.bigwindowmaker\.(Scrcpy|AirPlay|HPDeviceManager|HPScan|Launcher|Clipboard|LockSettings))\.desktop$|locale/[A-Za-z_@]+/LC_MESSAGES/big-wm(-tabbed-dock)?\.mo$)|boot/grub/themes/big-wm/)'
++	allowed='^/(usr/bin/(startbigwm|startbigwm-wayland|big-wm-[a-z-]+|grub-resolucao)$|usr/lib/systemd/system/big-wm-(grub-resolucao|intel-gen4)\.service$|usr/lib/big-wm/|usr/lib/qt6/qml/kvantum/qmldir$|usr/lib/udev/rules\.d/70-big-wm-sun-type6-check\.rules$|usr/lib/systemd/user/(big-wm-|(app-[^/]+@autostart|sync-gnome-theme-to-qt|pamac-tray|dunst)\.service\.d/big-wm\.conf$)|etc/xdg/autostart/big-wm-|etc/ufw/applications\.d/big-wm-uxplay$|etc/xdg/(windowmaker|wlmaker)-(mimeapps|xdg-terminals)\.list$|usr/share/(big-wm/|desktop-identity/big-wm\.conf$|xfce4/helpers/big-wm-terminal\.desktop$|backgrounds/big-wm/|icons/hicolor/[a-z0-9]+/apps/big-wm(-tabbed-dock)?\.(png|svg)$|themes/BigWindowMaker/|icons/BigWindowMaker/|slick-greeter/badges/big-wm(-wayland)?\.svg$|xsessions/big-wm|wayland-sessions/big-wm|xdg-desktop-portal/(windowmaker|wlmaker)-portals\.conf|wlmaker/icons/big-wm-|WindowMaker/(Themes|Styles|Icons)/|plymouth/themes/big-wm/|libalpm/(hooks/(80-plymouth-theme-big-wm-(antes|depois)|big-wm-name|big-wm-display-manager|big-wm-blender-hip)\.hook|scripts/(plymouth-theme-big-wm|big-wm-name|big-wm-display-manager|big-wm-blender-hip))$|applications/(big-wm-tabbed-dock-preferences|org\.communitybig\.BigWindowMaker\.About|org\.bigwindowmaker\.(Scrcpy|AirPlay|HPDeviceManager|HPScan|Launcher|Clipboard|LockSettings))\.desktop$|locale/[A-Za-z_@]+/LC_MESSAGES/big-wm(-tabbed-dock)?\.mo$)|boot/grub/themes/big-wm/)'
+ 	while IFS= read -r path; do
+ 		rel=${path#"$destdir"}
+ 		[[ $rel =~ $allowed ]] || fail "arquivo instalado fora dos caminhos permitidos: $rel"
 @@ -209,7 +209,7 @@ sys.stdout.buffer.write(bytes(e))' "$2" >"$d/edid"
  	fi
  }
@@ -5019,17 +5348,17 @@ index 0000000..4979373
 +exit "$status"
 diff --git a/tests/sun-type6/profile.sh b/tests/sun-type6/profile.sh
 new file mode 100755
-index 0000000..e29d472
+index 0000000..1d29f97
 --- /dev/null
 +++ b/tests/sun-type6/profile.sh
-@@ -0,0 +1,300 @@
+@@ -0,0 +1,380 @@
 +#!/bin/bash
 +# SPDX-License-Identifier: GPL-2.0-or-later
 +#
 +# big-wm-keyboard num perfil que já existia: entra uma vez, guarda cópia,
 +# respeita o que o usuário mudou, o undo devolve os arquivos iguais e um
 +# wlmaker sem as ações novas não recebe nenhuma. Também as regras por
-+# aplicativo e o layout do X11.
++# aplicativo, a sugestão do pacote big-wm-sun-type6 e o layout do X11.
 +#
 +#   tests/sun-type6/profile.sh     na raiz do repositório; sai com 1 se falhar
 +
@@ -5289,8 +5618,88 @@ index 0000000..e29d472
 +
 +# A lua (hwdb) e a Compose do X11 só no Sun vêm no pacote big-wm-sun-type6
 +# (repositório keyboard-sun-microsystem-model-type-6), com os testes deles.
-+check "PKGBUILD: o big-wm-session depende do big-wm-sun-type6" \
-+	"$(grep -c "^		'big-wm-sun-type6'\$" pkgbuild/PKGBUILD)" 1
++# Ele é opcional: a sessão o sugere só a quem tem o teclado conectado.
++check "PKGBUILD: o big-wm-sun-type6 é opcional, não dependência" \
++	"$(grep -c "^		'big-wm-sun-type6'\$" pkgbuild/PKGBUILD)|$(grep -c "^		'big-wm-sun-type6: " pkgbuild/PKGBUILD)" "0|1"
++check "regra do udev: só o eventN do 0430:0005, para o systemd --user" \
++	"$(grep -v '^#' session/udev/70-big-wm-sun-type6-check.rules | tr -d '\\\n' | tr -s ' ')" \
++	'ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="0430", ATTRS{idProduct}=="0005", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="big-wm-sun-type6-check.service"'
++check "unidade e autostart: big-wm-keyboard suggest" \
++	"$(grep -h '^Exec' session/systemd/big-wm-sun-type6-check.service session/autostart/big-wm-sun-type6-check.desktop | tr '\n' '|')" \
++	"ExecCondition=/bin/sh -c 'case \":\$\${XDG_CURRENT_DESKTOP}:\" in *:WindowMaker:*|*:wlmaker:*) exit 0 ;; esac; exit 1'|ExecStart=/usr/bin/big-wm-keyboard suggest|Exec=big-wm-keyboard suggest|"
++# A condição da unidade (o $$ do systemd vira $): só as sessões Big WindowMaker.
++cond=$(sed -n "s/^ExecCondition=\/bin\/sh -c '\(.*\)'$/\1/p" session/systemd/big-wm-sun-type6-check.service | sed 's/\$\$/$/g')
++check "unidade: só nas sessões Big WindowMaker" \
++	"$(for d in wlmaker WindowMaker:GNUstep KDE XFCE ''; do XDG_CURRENT_DESKTOP=$d sh -c "$cond" && printf 1 || printf 0; done)" "11000"
++
++# big-wm-keyboard suggest: /sys, udevadm, pacman, notify-send e
++# pamac-installer de mentira.
++sug=$tmp/suggest
++mkdir -p "$sug/bin" "$sug/sys/event3/device/id" "$sug/sys/event5/device/id" "$sug/run"
++echo 046d >"$sug/sys/event3/device/id/vendor"
++echo c31c >"$sug/sys/event3/device/id/product"
++# shellcheck disable=SC2016
++printf '#!/bin/sh\n[ -n "$MOON" ] && echo "KEYBOARD_KEY_70066=$MOON"\nexit 0\n' >"$sug/bin/udevadm"
++# shellcheck disable=SC2016
++printf '#!/bin/sh\n[ "$*" = "-Qq big-wm-sun-type6" ] && exit "${PKG_RC:-1}"\nexit 1\n' >"$sug/bin/pacman"
++# shellcheck disable=SC2016
++printf '#!/bin/sh\necho "notify $*" >>"$SUG_LOG"\nprintf "%%s\\n" "$CHOICE"\n' >"$sug/bin/notify-send"
++# Demora a sair: o suggest tem de esperar por ele (o systemd encerra com o
++# serviço o que ficar para trás).
++# shellcheck disable=SC2016
++printf '#!/bin/sh\nsleep 0.3\necho "pamac $*" >>"$SUG_LOG"\n' >"$sug/bin/pamac-installer"
++chmod +x "$sug"/bin/*
++home=$tmp/suggest-home
++mkdir -p "$home"
++sun() { # conecta (1) ou não (0) o Sun em event5
++	if [ "$1" = 1 ]; then printf '0430\n' >"$sug/sys/event5/device/id/vendor"; else printf '0000\n' >"$sug/sys/event5/device/id/vendor"; fi
++	echo 0005 >"$sug/sys/event5/device/id/product"
++}
++suggest() { # [DISPLAY]: o que o big-wm-keyboard suggest fez, e a saída
++	: >"$sug/log"
++	DISPLAY=${1-:0} SUG_LOG=$sug/log PATH=$sug/bin:$PATH BIGWM_INPUT_DIR=$sug/sys XDG_RUNTIME_DIR=$sug/run \
++		BIGWM_LOCALEDIR=$sug/nenhum lang=C kb suggest
++	printf '%s|' "$?" "$(cut -c1-60 <"$sug/log" | tr '\n' ';')"
++}
++export MOON='' PKG_RC=1 CHOICE=''
++sun 0
++check "suggest: sem o Sun conectado, nada" "$(suggest)" "0||"
++sun 1
++MOON=coffee
++check "suggest: lua já protegida, nada" "$(suggest)" "0||"
++MOON=power PKG_RC=0
++check "suggest: pacote instalado (falta reconectar), nada" "$(suggest)" "0||"
++PKG_RC=1
++check "suggest: sem sessão gráfica, nada" "$(suggest '')" "0||"
++check "suggest: Sun, lua sem proteção e sem o pacote: o aviso com os botões" "$(suggest)" \
++	"0|notify -a Big WindowMaker -i input-keyboard -u critical -A i;|"
++check "suggest: os dois botões, o título e o texto" \
++	"$(grep -c -F -- "-A install=Install -A ignore=Don't remind me Sun Type 6 USB keyboard connected Its moon key turns the computer off. Install the big-wm-sun-type6 package" "$sug/log")" 1
++# Outro aviso na tela (o login e o udev juntos): este fica quieto.
++exec 9>"$sug/run/big-wm-sun-type6-suggest.lock"
++flock 9
++check "suggest: com outro aviso na tela, nada" "$(suggest)" "0||"
++exec 9>&-
++# A trava não segue link nem trunca o arquivo de outro.
++rm "$sug/run/big-wm-sun-type6-suggest.lock"
++echo alheio >"$sug/alheio"
++ln -s "$sug/alheio" "$sug/run/big-wm-sun-type6-suggest.lock"
++check "suggest: trava que é link: nada, e o arquivo apontado fica como está" "$(suggest)|$(cat "$sug/alheio")" "0|||alheio"
++rm "$sug/run/big-wm-sun-type6-suggest.lock"
++CHOICE=install
++check "suggest: Instalar abre o pamac com o pacote e espera por ele" "$(suggest)" \
++	"0|notify -a Big WindowMaker -i input-keyboard -u critical -A i;pamac big-wm-sun-type6;|"
++CHOICE=ignore
++check "suggest: Não avisar mais grava a marca" "$(suggest)|$(cat "$home/.config/big-wm/migrations/special-keys-sun-type6-suggest")" \
++	"0|notify -a Big WindowMaker -i input-keyboard -u critical -A i;||ignored"
++CHOICE=''
++check "suggest: depois de Não avisar mais, nada" "$(suggest)" "0||"
++check "status: lua sem proteção e sem o pacote: manda instalar" \
++	"$(SUG_LOG=$sug/log PATH=$sug/bin:$PATH BIGWM_INPUT_DIR=$sug/sys BIGWM_LOCALEDIR=$sug/nenhum lang=C kb status | sed -n 2p)" \
++	"Moon key: NOT PROTECTED, it may turn the computer off. Install the big-wm-sun-type6 package."
++check "status: com o pacote, manda reconectar" \
++	"$(PKG_RC=0 SUG_LOG=$sug/log PATH=$sug/bin:$PATH BIGWM_INPUT_DIR=$sug/sys BIGWM_LOCALEDIR=$sug/nenhum lang=C kb status | sed -n 2p)" \
++	"Moon key: NOT PROTECTED, it may turn the computer off. Reconnect the keyboard or restart."
 +
 +# Layout do X11: o global só quando o servidor está com outro.
 +mkdir -p "$tmp/x"
