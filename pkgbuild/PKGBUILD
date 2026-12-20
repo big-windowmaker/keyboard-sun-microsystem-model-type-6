@@ -6,10 +6,12 @@
 # Big WM Sun Type 6: o teclado Sun Type 6 USB (0430:0005) no Linux. A tecla
 # da lua bloqueia a tela em vez de desligar o computador (hwdb do udev) e, na
 # sessão X11, a tecla Compose compõe e AltGr+4 faz o euro, só neste teclado.
-# Serve em qualquer Arch ou Manjaro; o big-wm-session depende dele. O que cada
-# tecla faz nas sessões do Big WindowMaker vem no big-wm-session, no wlmaker e
-# no windowmaker. Pacote próprio (repositório próprio), o mesmo PKGBUILD lá e
-# no packages. Para compilar a cópia local, com o que ainda não tem tag:
+# Serve em qualquer Arch ou Manjaro. Só quem tem o teclado precisa dele: o
+# big-wm-session não depende dele e o sugere quando o teclado está conectado.
+# O que cada tecla faz nas sessões do Big WindowMaker vem no big-wm-session,
+# no wlmaker e no windowmaker. Pacote próprio (repositório próprio), o mesmo
+# PKGBUILD lá e no packages. Para compilar a cópia local, com o que ainda não
+# tem tag:
 #   BWMSUN_SOURCE="git+file://$PWD/.." makepkg
 
 pkgname=big-wm-sun-type6

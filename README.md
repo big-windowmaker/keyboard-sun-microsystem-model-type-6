@@ -43,8 +43,12 @@ o compositor Wayland ou o Window Maker. São três partes:
 | Parte | Onde vale | O que traz |
 |---|---|---|
 | **Pacote `big-wm-sun-type6`** (este repositório) | Qualquer Arch ou Manjaro, com ou sem o Big WindowMaker | A lua deixa de desligar o computador; Compose e € no X11; o modelo do `~/.XCompose` com a cedilha |
-| **Patch do [big-wm](https://github.com/big-windowmaker/big-wm)** | Sessões do Big WindowMaker | O que cada tecla faz em cada programa (`app-keys.conf`), volume e brilho com aviso na tela, bloqueio, o `big-wm-keyboard` |
+| **Patch do [big-wm](https://github.com/big-windowmaker/big-wm)** | Sessões do Big WindowMaker | O que cada tecla faz em cada programa (`app-keys.conf`), volume e brilho com aviso na tela, bloqueio, o `big-wm-keyboard`, e o aviso que oferece o pacote quando o teclado é conectado |
 | **Patches do [packages](https://github.com/big-windowmaker/packages)** | wlmaker e Window Maker | `AppKey`, `AcuteCedilla` e opções por teclado no wlmaker; `CommandKeys` no Window Maker |
+
+O pacote **não vem instalado com o Big WindowMaker**: só quem tem o teclado
+precisa dele. Quando um Sun Type 6 USB é conectado (ou já está conectado no
+login) e o pacote falta, a sessão mostra um aviso com o botão **Instalar**.
 
 Os patches ficam aqui prontos para `git am`, com um CI que os aplica, roda os
 testes e compila os pacotes.
@@ -203,6 +207,7 @@ tecla com o teclado tomado por um programa de captura.
 | Depende de | `systemd` (o udev e o `systemd-hwdb`) |
 | Compilar | `git`; testes: `xkeyboard-config` e `shellcheck` |
 | Opcionais | `xorg-server`, `big-wm-session`, `wlmaker` (`1:0.8.r96.g5576886-28` ou mais novo), `windowmaker` (`1:0.96.0.r130.g558e67f-29` ou mais novo) |
+| No Big WindowMaker | Opcional do `big-wm-session`, não dependência: a sessão o sugere só com o teclado conectado (`big-wm-keyboard suggest`) |
 | Testes no `check()` | 26: o hwdb compilado muda só a lua do `0430:0005`, as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
 | Ao instalar ou atualizar | Recompila o hwdb (`systemd-hwdb --usr update`) e relê só os eventos do Sun conectado: a lua vale na hora |
 | Ao remover | Faz o mesmo e avisa que a lua volta a desligar o computador |
@@ -245,10 +250,11 @@ Virão nos pacotes `big-wm-session`, `wlmaker` (`1:0.8.r96.g5576886-28` ou mais
 novo) e `windowmaker` (`1:0.96.0.r130.g558e67f-29` ou mais novo) quando os
 patches forem aceitos no [big-wm](https://github.com/big-windowmaker/big-wm) e
 no [packages](https://github.com/big-windowmaker/packages). Até lá, os pacotes
-saem daqui. Compile os quatro e instale-os numa transação só do `pacman`: o
-`big-wm-session` novo depende do `big-wm-sun-type6`, e um `big-wm-session`
-de uma versão anterior destes patches passa a ele o hwdb e o arquivo do Xorg
-sem conflito.
+saem daqui. Compile os quatro e instale-os numa transação só do `pacman`: um
+`big-wm-session` de uma versão anterior destes patches, que ainda tinha o
+hwdb e o arquivo do Xorg, passa os dois ao `big-wm-sun-type6` sem conflito.
+O `big-wm-session` novo não depende do `big-wm-sun-type6`; quem não tem o
+teclado pode deixá-lo de fora do comando.
 
 ```sh
 cd keyboard-sun-microsystem-model-type-6
@@ -334,6 +340,13 @@ makepkg -si
 Os testes rodam durante a compilação; no fim, o `pacman` pede a senha e
 instala. Não precisa reconectar o teclado nem reiniciar.
 
+No Big WindowMaker com os patches, este passo pode começar sozinho: ao
+conectar o teclado, aparece o aviso **Teclado Sun Type 6 USB conectado**.
+**Instalar** abre o Adicionar/remover programas (pamac) com o
+`big-wm-sun-type6`, depois que ele estiver no repositório `[big-wm]`; sem o
+pamac, um terminal com `sudo pacman -S big-wm-sun-type6`. **Não avisar mais**
+cala o aviso nesta conta.
+
 ### 3. Confira a lua sem apertá-la
 
 O `eventN` do teclado está em `/proc/bus/input/devices`, no bloco com
@@ -415,6 +428,7 @@ teclas do seu perfil, `big-wm-keyboard undo`; para o resto, veja
 |---|---|
 | `pacman`: *exists in filesystem (owned by big-wm-session)* | O `big-wm-session` instalado é de uma versão anterior destes patches. Instale os quatro pacotes juntos, num só `pacman -U` ([como](#as-teclas-no-big-windowmaker)). |
 | O passo 3 não dá `coffee` | Desconecte e conecte o teclado. Se continuar, veja se existe um `/etc/udev/hwdb.bin` (`pacman -Qo /etc/udev/hwdb.bin` diz que é de ninguém): ele vale no lugar do hwdb do sistema. Apague-o e rode `sudo systemd-hwdb --usr update`. |
+| O aviso "Teclado Sun Type 6 USB conectado" não aparece | Ele só aparece nas sessões Big WindowMaker com os patches, com a lua sem proteção e sem o pacote; e não depois de **Não avisar mais** (veja [Desfazer](#-desfazer)). `big-wm-keyboard suggest` chama de novo. |
 | `big-wm-keyboard status` diz "wlmaker: não tem as teclas especiais" | O wlmaker instalado é anterior ao `-28`: instale o do passo 5. |
 | Copy num terminal envia Ctrl+C | O terminal não está na lista. Acrescente-o no `match` de uma seção `[terminal]` do seu `~/.config/big-wm/app-keys.conf`. |
 | Compose não compõe no X11 | Confira se o `xorg-server` está instalado e se o arquivo `/usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` existe; sem layout no `localectl`, a Compose só neste teclado precisa do `xorg-xinput`. Saia da sessão e entre de novo. |
@@ -464,9 +478,9 @@ existem no big-wm de base aparecem como aviso.
 O CI faz o mesmo; compila o `big-wm-sun-type6` e o confere com o `namcap`,
 instala-o num contêiner Manjaro, confere a lua no hwdb do sistema, remove-o e
 confere que ela voltou, e testa a troca de dono dos arquivos com um
-`big-wm-session` antigo; roda a suíte inteira do big-wm (`tests/run.sh`) com
-o patch e o empacota; e compila o `windowmaker` e o `wlmaker` com os patches,
-com os testes de cada um, pelo
+`big-wm-session` antigo e que o novo não puxa o pacote; roda a suíte inteira
+do big-wm (`tests/run.sh`) com o patch e o empacota; e compila o
+`windowmaker` e o `wlmaker` com os patches, com os testes de cada um, pelo
 [`ci/build-package.sh`](https://github.com/big-windowmaker/packages/blob/main/ci/build-package.sh)
 do packages. Para levar o trabalho aos repositórios de destino:
 
@@ -484,8 +498,8 @@ Nos comandos abaixo, "recompilar o hwdb" é o mesmo `if` de
 | O quê | Como |
 |---|---|
 | Na conta | `big-wm-keyboard undo` (tira só o que o `apply` pôs e continua como foi posto) |
-| O pacote, fora do Big WindowMaker | `sudo pacman -R big-wm-sun-type6`: ele relê o teclado sozinho. **A lua volta a desligar o computador.** |
-| A lua, no Big WindowMaker (o `big-wm-session` depende do pacote) | `sudo ln -s /dev/null /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb`, recompilar o hwdb e reconectar o teclado. **A lua volta a desligar o computador.** |
+| O pacote | `sudo pacman -R big-wm-sun-type6`: ele relê o teclado sozinho. **A lua volta a desligar o computador**, e no Big WindowMaker a sessão volta a sugerir o pacote enquanto o teclado estiver conectado. |
+| O aviso que sugere o pacote | **Não avisar mais** no próprio aviso; para voltar a ser avisado, `rm ~/.config/big-wm/migrations/special-keys-sun-type6-suggest` |
 | A lua, instalada à mão | `sudo rm /etc/udev/hwdb.d/61-big-wm-sun-type6.hwdb`, recompilar o hwdb e reconectar o teclado. **A lua volta a desligar o computador.** |
 | Compose no X11, pacote | `NoExtract = usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf` no `/etc/pacman.conf` e `sudo rm /usr/share/X11/xorg.conf.d/61-big-wm-sun-type6.conf`. Sem o arquivo, a sessão também deixa de pôr as opções. |
 | Compose no X11, instalada à mão | `sudo rm /etc/X11/xorg.conf.d/61-big-wm-sun-type6.conf` |
@@ -575,6 +589,12 @@ already connected. **Do not press the moon key before checking** that
 `KEYBOARD_KEY_70066=coffee`. [`data/`](data/) has the same files and an
 XCompose file for other distributions (see
 [Outras distribuições](#outras-distribuições) for the commands).
+
+The package is optional in Big WindowMaker: `big-wm-session` does not depend
+on it. When a Sun Type 6 USB keyboard is connected (or already connected at
+login) and the package is missing, the session shows a notification with an
+**Install** button (`big-wm-keyboard suggest`, run by an autostart entry and
+by a udev rule for `0430:0005` through the systemd user manager).
 
 This repository also holds the patches for
 [big-wm](https://github.com/big-windowmaker/big-wm) and

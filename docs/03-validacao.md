@@ -116,7 +116,7 @@ fora.
 
 | Conjunto | Resultado |
 |---|---|
-| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 65 verificações, todas certas (eram 10, 26 e 56 antes das revisões; as da lua e do `.install` passaram para o `tests/run.sh` do `big-wm-sun-type6`) |
+| `tests/sun-type6/lock.sh`, `media.sh`, `profile.sh` | 11, 29 e 79 verificações, todas certas (eram 10, 26 e 56 antes das revisões; as da lua e do `.install` passaram para o `tests/run.sh` do `big-wm-sun-type6`, e as 15 da sugestão do pacote entraram no `profile.sh`, no lugar da que conferia a dependência) |
 | `tests/run.sh` inteiro | 91 certas e 1 falha, corrigida em seguida |
 | ShellCheck, lint de textos, catálogos | Sem erros |
 
@@ -203,14 +203,16 @@ para o CI.
 A lua e a Compose saíram do `big-wm-session` para o pacote
 `big-wm-sun-type6`, deste repositório (`pkgbuild/PKGBUILD`, o mesmo da receita
 do packages): servem também fora do Big WindowMaker, como os outros projetos
-com repositório e pacote próprios. O `big-wm-session` depende dele.
+com repositório e pacote próprios. Ele é opcional: o `big-wm-session` não
+depende dele e o sugere só com o teclado conectado.
 
 | O quê | Resultado |
 |---|---|
 | `tests/run.sh` do pacote (o `check()`) | 26 verificações: o hwdb compilado só muda a lua do `0430:0005` (o botão do gabinete, outros Sun, um Logitech e o teclado do notebook ficam como estão), as opções do Xorg existem no `xkeyboard-config`, o `XCompose`, o `.install` com um `/sys` de mentira, o `make install` e o ShellCheck |
 | Testes contra versões quebradas | O `.install` sem `--usr`, relendo todo teclado da Sun ou só o primeiro evento do Sun Type 6, e o hwdb casando qualquer produto da Sun: todos reprovam. A primeira versão do teste deixava passar o segundo caso, e ganhou um Sun de outro modelo |
 | `makepkg` e `namcap` | O pacote compila e passa no `check()`; o namcap só avisa que o `systemd` "pode não ser necessário", porque não lê o `.install`. O aviso de que o pacote era 77% documentação foi corrigido: a documentação fica no repositório |
-| CI, num contêiner Manjaro | Instalado, a lua aparece no hwdb do sistema, sem `/etc/udev/hwdb.bin`; removido, ela sai e o aviso aparece. Sobre um `big-wm-session` antigo que tinha os arquivos, o pacote sozinho é recusado (conflito de arquivos) e, numa transação só com o `big-wm-session` novo, entra e fica com eles |
+| CI, num contêiner Manjaro | Instalado, a lua aparece no hwdb do sistema, sem `/etc/udev/hwdb.bin`; removido, ela sai e o aviso aparece. Sobre um `big-wm-session` antigo que tinha os arquivos, o pacote sozinho é recusado (conflito de arquivos); o `big-wm-session` novo entra sem puxá-lo, e depois dele, ou na mesma transação, o pacote entra e fica com os arquivos |
+| A sugestão (`profile.sh`) | Com `/sys`, `udevadm`, `pacman` e `notify-send` de mentira: nada sem o Sun, com a lua já protegida, com o pacote instalado ou sem sessão gráfica; o aviso com Instalar e Não avisar mais quando falta; Instalar abre o pamac com o pacote; Não avisar mais grava a marca e cala os seguintes; o `status` manda instalar ou reconectar; a regra do udev só casa o `0430:0005`; a unidade só age nas sessões Big WindowMaker |
 
 ## Roteiro com o teclado
 

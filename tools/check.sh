@@ -12,8 +12,9 @@
 #      estiverem instaladas; um aviso do ShellCheck que já existe no big-wm de
 #      base não reprova, só os que o patch traz);
 #   4. o big-wm não instala mais o hwdb nem o arquivo do Xorg, o
-#      big-wm-session depende do big-wm-sun-type6 e a cedilha que o
-#      big-wm-keyboard põe é a do data/XCompose;
+#      big-wm-sun-type6 é opcional no big-wm-session (sugerido só com o
+#      teclado conectado) e a cedilha que o big-wm-keyboard põe é a do
+#      data/XCompose;
 #   5. a receita big-wm-sun-type6 do packages é o pkgbuild/ deste
 #      repositório; patches/wlmaker e patches/windowmaker são os mesmos
 #      arquivos que o packages recebe, e o PKGBUILD e a .SRCINFO de cada um
@@ -126,13 +127,19 @@ else
 	skip msgfmt
 fi
 # A lua e a Compose são do big-wm-sun-type6: o big-wm não as instala mais (o
-# pacman recusaria dois pacotes com o mesmo arquivo) e depende dele.
+# pacman recusaria dois pacotes com o mesmo arquivo). O pacote é opcional:
+# só quem tem o teclado precisa dele, e a sessão o sugere quando ele está
+# conectado (big-wm-keyboard suggest, pela regra do udev e pelo autostart).
 if [ ! -e data/udev/61-big-wm-sun-type6.hwdb ] && [ ! -e data/xorg/61-big-wm-sun-type6.conf ] &&
 	! grep -q '61-big-wm-sun-type6' Makefile &&
-	grep -qx "		'big-wm-sun-type6'" pkgbuild/PKGBUILD; then
-	ok "big-wm: sem o hwdb e o Xorg, e o big-wm-session depende do big-wm-sun-type6"
+	! grep -qx "		'big-wm-sun-type6'" pkgbuild/PKGBUILD &&
+	grep -q "^		'big-wm-sun-type6: " pkgbuild/PKGBUILD &&
+	[ -e session/udev/70-big-wm-sun-type6-check.rules ] &&
+	[ -e session/systemd/big-wm-sun-type6-check.service ] &&
+	[ -e session/autostart/big-wm-sun-type6-check.desktop ]; then
+	ok "big-wm: sem o hwdb e o Xorg; o big-wm-sun-type6 é opcional e sugerido com o teclado conectado"
 else
-	bad "big-wm: o hwdb ou o Xorg ainda estão lá, ou falta a dependência do big-wm-sun-type6"
+	bad "big-wm: o hwdb ou o Xorg ainda estão lá, o big-wm-sun-type6 ainda é dependência, ou falta a sugestão"
 fi
 if diff -q <(grep -E '^(include|<)' "$here/data/XCompose") \
 	<(grep -E '^(include|<)' session/bin/big-wm-keyboard) >/dev/null; then
