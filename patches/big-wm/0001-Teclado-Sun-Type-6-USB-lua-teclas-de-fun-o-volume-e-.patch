@@ -1,4 +1,4 @@
-From e11e6eaeb24f63af48cf50f655616bf8fc36622a Mon Sep 17 00:00:00 2001
+From 6a5258c93278d08cea870cc8d7f27e18a78cfb8d Mon Sep 17 00:00:00 2001
 From: Rafael Ruscher <rruscher@gmail.com>
 Date: Sat, 19 Dec 2026 11:40:13 -0300
 Subject: [PATCH] =?UTF-8?q?Teclado=20Sun=20Type=206=20USB:=20lua,=20teclas?=
@@ -50,7 +50,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  docs/guia-do-usuario.md                       |  19 +
  docs/sun-type6/01-diagnostico.md              |  75 ++
  docs/sun-type6/02-implementacao.md            | 227 ++++++
- docs/sun-type6/03-validacao.md                | 250 ++++++
+ docs/sun-type6/03-validacao.md                | 251 +++++++
  pkgbuild/PKGBUILD                             |  25 +-
  po/POTFILES                                   |   2 +
  po/big-wm.pot                                 | 131 +++-
@@ -75,7 +75,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  tests/sun-type6/profile.sh                    | 380 ++++++++++
  welcome/big-wm-welcome                        |   4 +-
  welcome/bigwmwelcome/ui.py                    |  18 +-
- 34 files changed, 3327 insertions(+), 82 deletions(-)
+ 34 files changed, 3328 insertions(+), 82 deletions(-)
  create mode 100644 data/app-keys.conf
  create mode 100644 docs/sun-type6/01-diagnostico.md
  create mode 100644 docs/sun-type6/02-implementacao.md
@@ -785,10 +785,10 @@ index 0000000..fe01513
 +  instalado, não faz nada.
 diff --git a/docs/sun-type6/03-validacao.md b/docs/sun-type6/03-validacao.md
 new file mode 100644
-index 0000000..c1f4308
+index 0000000..fadad6e
 --- /dev/null
 +++ b/docs/sun-type6/03-validacao.md
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,251 @@
 +# Sun Type 6 USB: validação
 +
 +Dezembro de 2026. O que foi testado, como, e o que ainda depende das mãos no
@@ -891,9 +891,10 @@ index 0000000..c1f4308
 +| Sem o Sun conectado | `status` informa; nada falha |
 +| Sem `ddcutil`, `brightnessctl`, `notify-send` ou monitor com DDC/CI | Avisa uma vez e segue |
 +
-+Os pacotes `windowmaker` -29, `wlmaker` -29 e os do `big-wm` foram compilados
++Os pacotes `windowmaker` -29, `wlmaker` -28 e os do `big-wm` foram compilados
 +com o `makepkg` antes da [revisão](#revisão); os ensaios desta página são
-+dessa versão. Os testes próprios do Window Maker e do wlmaker (30 de 30)
++dessa versão. Esse `wlmaker` -28 local é o que o packages publicou como -29,
++com os mesmos 0234 e 0235: o -28 do packages já tinha saído, sem eles. Os testes próprios do Window Maker e do wlmaker (30 de 30)
 +passaram. Com os binários extraídos dos pacotes, a área de trabalho, o som, o
 +brilho, os acentos, a edição e a lua passaram de novo nas duas sessões. O
 +`pacman -U --print` aceita o conjunto por cima do instalado; **a instalação em
